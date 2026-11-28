@@ -1,0 +1,49 @@
+[project]
+name = "pagerless"
+version = "0.1.0"
+description = "Workspace root for the Pagerless monorepo."
+requires-python = ">=3.12"
+dependencies = [
+  "pagerless-core",
+  "pagerless-copilot",
+  "pagerless-bench",
+  "pagerless-triage",
+  "pagerless-sift",
+  "pagerless-gateway",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "mypy>=1.10", "ruff>=0.5"]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+pagerless-core = { workspace = true }
+pagerless-copilot = { workspace = true }
+pagerless-bench = { workspace = true }
+pagerless-triage = { workspace = true }
+pagerless-sift = { workspace = true }
+pagerless-gateway = { workspace = true }
+
+[tool.pytest.ini_options]
+testpaths = ["packages"]
+markers = ["slow: needs model weights or network; skipped in per-PR CI"]
+addopts = "-m 'not slow' --import-mode=importlib"
+
+[tool.mypy]
+strict = true
+packages = ["pagerless_core"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["pagerless_core", "pagerless_copilot", "pagerless_bench", "pagerless_triage", "pagerless_sift", "pagerless_gateway"]
