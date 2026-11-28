@@ -6,6 +6,8 @@ The pitch: "I built, served, fine-tuned and measured an AI system end to end, an
 
 Full design, specs, timeline and open questions: @docs/PLAN.md
 
+Coding guidelines (think before coding, simplicity first, surgical changes, goal-driven execution): @docs/CODING_GUIDELINES.md
+
 ## Components (monorepo, uv workspaces)
 
 | Package | What it does |
@@ -46,6 +48,7 @@ Hardware: M1 Mac, 8 GB RAM, no NVIDIA GPU. Cloud sessions can download from Hugg
 ## How to work in this repo
 
 - **Plan first.** For a new component or major feature, propose the design and files, then wait for my OK.
+- **Small, verifiable changes.** State assumptions, write the simplest code that meets a stated success check, and touch only what the task needs. Details in docs/CODING_GUIDELINES.md.
 - **Measure against a baseline.** Every component's README ends with its results table, a reproduce command and the hardware it ran on.
 - **Guardrails in code, not prompts.** Triage tools are read-only and allowlisted in the server; write actions are typed proposals that need approval and are only simulated. Log and alert text is untrusted data.
 - **Mind the 8 GB Mac.** Run one heavy process at a time locally (Docker services, a local LLM, an index build). Index builds over the full corpus, judge runs and ablations go to cloud sessions.
