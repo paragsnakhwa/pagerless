@@ -2,7 +2,7 @@
 
 MCP server with read-only infra tools and an ops agent with human approval.
 
-Status: not started. Design: [docs/DESIGN.md](../../docs/DESIGN.md).
+Status: not started. Design: [docs/PLAN.md](../../docs/PLAN.md).
 
 ## Results
 

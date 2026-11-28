@@ -2,7 +2,7 @@
 
 OpenAI-compatible gateway: routing, fallback, semantic cache, rate limits.
 
-Status: not started. Design: [docs/DESIGN.md](../../docs/DESIGN.md).
+Status: not started. Design: [docs/PLAN.md](../../docs/PLAN.md).
 
 ## Results
 

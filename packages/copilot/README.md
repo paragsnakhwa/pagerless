@@ -2,7 +2,7 @@
 
 RAG over runbooks and postmortems: hybrid search, rerank, citations.
 
-Status: not started. Design: [docs/DESIGN.md](../../docs/DESIGN.md).
+Status: not started. Design: [docs/PLAN.md](../../docs/PLAN.md).
 
 ## Results
 

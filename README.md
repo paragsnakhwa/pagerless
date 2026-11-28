@@ -11,7 +11,7 @@ parts. Every part ends with a results table measured against a baseline.
 | Sift | LoRA fine-tune of a small model: alert or log to `Incident` JSON | `packages/sift` |
 | Gateway | OpenAI-compatible gateway: routing, fallback, semantic cache, rate limits | `packages/gateway` |
 
-Shared contracts live in `packages/core`. Design and plan: [docs/DESIGN.md](docs/DESIGN.md).
+Shared contracts live in `packages/core`. Design and plan: [docs/PLAN.md](docs/PLAN.md). Working rules for Claude Code: [CLAUDE.md](CLAUDE.md).
 
 ## Quickstart
 

@@ -2,7 +2,7 @@
 
 Eval harness: golden sets, retrieval metrics, LLM judge, CI gates.
 
-Status: not started. Design: [docs/DESIGN.md](../../docs/DESIGN.md).
+Status: not started. Design: [docs/PLAN.md](../../docs/PLAN.md).
 
 ## Results
 
