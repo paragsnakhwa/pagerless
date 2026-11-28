@@ -53,7 +53,7 @@ An on-call engineer pastes an alert or asks a question and gets a short answer w
 
 | Decision | Pick | Why |
 |---|---|---|
-| Corpus | 15–20 LLM-drafted, hand-edited runbooks (Postgres, Kafka, Redis, k8s, nginx) + 100–200 public postmortems; ids `runbook-<system>-<topic>`, `pm-<org>-<yyyy-mm>`; content-hash manifest | Public runbooks are scarce; a pinned corpus makes metrics reproducible. Timebox 1 day |
+| Corpus | 18 real, openly licensed runbooks (Prometheus Operator, GitLab.com: k8s, Postgres, PgBouncer, Redis, Sidekiq) + 100–200 public postmortems (Wikitech, mybinder.org, Rust, Matrix.org); ids `runbook-<system>-<topic>`, `pm-<org>-<topic>-<yyyy-mm>`; pinned to source commits; content-hash manifest (ADR 0002) | Real pages a reviewer can open; a pinned corpus makes metrics reproducible. Timebox 1 day |
 | Chunking | Heading-aware; prefix each chunk with doc title and section path | Citations point to a section a human can open |
 | Lexical | BM25 in process (`bm25s`) | No server; fast enough for a few thousand chunks |
 | Dense | bge-small-class embeddings; LanceDB embedded (no server) | Fits 8 GB; bge-base as an ablation in cloud sessions |
@@ -178,7 +178,7 @@ A week is done when its line is true, not when its code exists:
 | Risk | Mitigation |
 |---|---|
 | 27 h/week is a lot | MVP by Dec 18 is the real deadline; week 4 has lean definitions; stretch list is explicit |
-| Corpus takes longer than planned | Timebox 1 day; LLM-draft 15 runbooks, then edit |
+| Corpus takes longer than planned | Timebox 1 day; curate real licensed runbooks instead of drafting (ADR 0002) |
 | 8 GB Mac runs out of memory | One heavy process at a time; heavy jobs in cloud sessions |
 | Golden set and judge calibration eat week 2 | 50 items, 25 labels; grow later |
 | Simulator grows into a fake cloud | Scenario files only; 5 tools, no more |
@@ -189,6 +189,7 @@ A week is done when its line is true, not when its code exists:
 ## Decisions log
 
 - 2026-11-28: M1 8 GB, no NVIDIA GPU; Hugging Face allowed in cloud sessions; ~$40–90 spend OK; 4 weeks from Nov 30, working Christmas week; monorepo `paragsnakhwa/pagerless`; Kubernetes layer is a stretch after Dec 24.
+- 2026-11-28: corpus uses real, openly licensed runbooks instead of LLM-drafted ones (ADR 0002).
 
 ## Resume bullets
 

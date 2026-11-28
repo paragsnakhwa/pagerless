@@ -13,7 +13,12 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8", "mypy>=1.10", "ruff>=0.5"]
+dev = [
+    "pytest>=8",
+    "mypy>=1.10",
+    "ruff>=0.5",
+    "types-pyyaml>=6.0.12.20261122",
+]
 
 [tool.uv]
 package = false
@@ -41,6 +46,8 @@ packages = ["pagerless_core"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# Corpus files are pinned third-party text; their manifest hashes must not change.
+extend-exclude = ["corpus"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
