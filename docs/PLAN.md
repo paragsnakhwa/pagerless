@@ -1,0 +1,202 @@
+# Pagerless — Design and Build Plan
+
+Source of truth for scope, specs and timeline. Merged from the [system design doc](https://claude.ai/artifact/GjVQm63vwEhUW9bEKeZ4qT) and later decisions (LangGraph for Triage, multi-agent as a stretch, a Kubernetes layer as a stretch, start applying early). Updated 2026-11-28 for an M1 Mac with 8 GB and a 4-week schedule.
+
+## Summary
+
+Pagerless is one incident-response platform built as five services that share one model gateway, one eval harness and one trace store.
+
+The edge doesn't come from using RAG, agents or LoRA; most candidates list those. It comes from three things this design forces:
+
+1. **Every component is measured against a baseline** (BM25 vs hybrid, frontier vs fine-tune, cache on vs off), and regressions fail CI.
+2. **The parts are wired together like a real platform:** all model calls go through the Gateway, all traces land in one place, and Bench scores everything.
+3. **Safety and cost are designed in:** read-only tools, human approval for actions, per-request budgets, cited answers or a refusal.
+
+## Architecture and data flow
+
+The Gateway is the spine: no service talks to a model directly, so routing, caching, cost limits and tracing happen in one place, and Bench can swap any model by changing one config.
+
+**Incident path (the interview demo):**
+1. An alert arrives (Alertmanager-style JSON or raw log lines). Sift turns it into a typed `Incident`: service, severity, symptom, error signature, suspected component.
+2. Triage investigates with read-only MCP tools (metrics, logs, recent deploys, pod state). One tool, `search_runbooks`, calls Copilot.
+3. Copilot returns a cited answer from runbooks and postmortems, or says it doesn't know.
+4. Triage proposes a diagnosis and next actions. Anything beyond reading needs the engineer's approval and is only simulated.
+
+**Shared planes:**
+- **Gateway:** one OpenAI-compatible endpoint (`/v1/chat/completions`, `/v1/embeddings`, `/v1/rerank`). A route table maps logical names (`sift`, `triage-planner`, `copilot-answer`, `judge`) to backends, with a fallback chain.
+- **Bench:** runs golden sets against each service through the same Gateway and writes a results table and a CI verdict. Eval traffic and live traffic look identical.
+- **Telemetry:** OpenTelemetry spans with GenAI attributes (model, tokens, cost). One trace covers alert to approval.
+
+**Build order:** Copilot and Bench (weeks 1–2), Triage on top of Copilot (weeks 2–3), thin Gateway and Sift data (week 3), Sift training, cache, load test and polish (week 4). Kubernetes after Dec 24 as a stretch. Until the Gateway exists, services use the `ModelClient` interface in `core`.
+
+## Repo layout
+
+```
+pagerless/
+  packages/
+    core/        # Incident, Chunk, Citation schemas (Pydantic), ModelClient, tracing, config
+    copilot/     # ingest, index, retrieve, answer; CLI + FastAPI
+    bench/       # golden sets, metrics, judge, gate, runners per service
+    triage/      # MCP server, simulator, LangGraph agent, scenarios
+    sift/        # data gen, training scripts, eval, adapter export
+    gateway/     # FastAPI proxy, router, cache, limiter, load tests
+  corpus/        # pinned runbooks + postmortems, manifest with content hashes
+  deploy/        # docker-compose (Jaeger, Redis; Prometheus/Grafana optional); helm/ and kind/ as a stretch
+  docs/          # PLAN.md, ADRs, write-ups
+```
+
+## Component specs
+
+### 1. Copilot — RAG over runbooks and postmortems
+
+An on-call engineer pastes an alert or asks a question and gets a short answer where every claim cites a runbook section, or an explicit "not in the docs".
+
+| Decision | Pick | Why |
+|---|---|---|
+| Corpus | 15–20 LLM-drafted, hand-edited runbooks (Postgres, Kafka, Redis, k8s, nginx) + 100–200 public postmortems; ids `runbook-<system>-<topic>`, `pm-<org>-<yyyy-mm>`; content-hash manifest | Public runbooks are scarce; a pinned corpus makes metrics reproducible. Timebox 1 day |
+| Chunking | Heading-aware; prefix each chunk with doc title and section path | Citations point to a section a human can open |
+| Lexical | BM25 in process (`bm25s`) | No server; fast enough for a few thousand chunks |
+| Dense | bge-small-class embeddings; LanceDB embedded (no server) | Fits 8 GB; bge-base as an ablation in cloud sessions |
+| Fusion | Reciprocal Rank Fusion in our own code | Explicit, unit-tested, explainable on a whiteboard |
+| Rerank | MiniLM cross-encoder on top 30, keep 5 (bge-reranker-base as an ablation) | Biggest quality gain per millisecond; measured on and off |
+| Generation | Via `ModelClient`: frontier for reported numbers, local 1.5B–3B via Ollama as the cheap option | Swap models without code changes |
+| Grounding | Must cite `[doc-id#section]`; post-check drops citations not in the retrieved set; abstain below a rerank-score threshold | A confident wrong answer at 3 AM is the worst failure |
+
+**Results table:** config · recall@5 · MRR · nDCG@10 · faithfulness · citation accuracy · abstention rate · p95 latency · $/query. Rows: BM25, dense, hybrid RRF, hybrid + rerank.
+
+### 2. Bench — evaluation and observability
+
+Answers one question on every change: did quality get worse, and what did it cost?
+
+| Decision | Pick | Why |
+|---|---|---|
+| Golden set | 50 graded Copilot items first, growing to 80 (20 runbook lookup, 20 postmortem fact, 16 symptom→cause, 12 multi-hop, 12 unanswerable), doc-level ids, provenance per item, 20% held out | Graded relevance enables nDCG; unanswerables measure abstention. Ship 50 first if short on time |
+| Retrieval metrics | recall@k, MRR, nDCG@k at document level | Deterministic, free, localize regressions |
+| Judge | Claim-level faithfulness, citation accuracy, 1–5 correctness, abstention. Frontier judge for reported numbers, local judge for per-PR CI | Reproducible; explains why a score moved |
+| Judge trust | Hand-label 25 answers, report Cohen's kappa | Few candidates validate their judge |
+| CI gate | Absolute floor + max drop vs a committed baseline; retrieval on every PR, judge on a label or nightly; thresholds at 2–3× run-to-run spread | Cost-aware |
+| Tracing | OTel GenAI conventions → Jaeger (Prometheus and Grafana only if time allows) | Open source, local, same spans for eval and live traffic |
+| Extensions | Triage: 15 scenarios (30 as a stretch) scored on root cause and trajectory. Sift: field-level JSON scoring. Gateway: cache false-hit rate, routing quality | One harness, one format, one gate |
+
+**Results table:** judge–human kappa, judge cost per full run, wall time, run-to-run spread per metric, one real regression it blocked.
+
+### 3. Triage — MCP tools and an ops agent with human approval
+
+Given an `Incident`, the agent investigates with read-only tools, proposes a root cause and next steps, and asks a human before anything that would change state.
+
+| Decision | Pick | Why |
+|---|---|---|
+| Tool server | MCP server (official Python SDK): `query_metrics`, `search_logs`, `list_recent_deploys`, `get_pod_status`, `search_runbooks` | Any MCP client (Claude Desktop, an IDE) can use the tools: a good demo |
+| Infra backend | Deterministic simulator fed by scenario files (metrics, logs, deploys, pod states) — this is what Bench scores. **Live mode** on kind is part of the post-Dec-24 Kubernetes stretch | Repeatable, known root causes |
+| Agent | **LangGraph** graph: plan → act → observe, step and token budgets, checkpoints, `interrupt()` for approval | Appears in AI-engineer postings; the graph stays small enough to explain every node |
+| Safety | Read-only allowlist enforced in the server (no write tools exist); action proposals as typed objects; approval in the CLI; approved actions only simulated | Guardrails in code, not prompts |
+| Untrusted input | Log/alert text wrapped and labeled as data; red-team set of logs with injected instructions | Logs are attacker-controllable |
+| Multi-agent (stretch, after Dec 24) | Orchestrator + parallel metrics / logs / changes subagents; subagents on a cheap model, orchestrator on a strong one via the Gateway; **single- vs multi-agent comparison** on the same scenarios | Only if the 4 weeks land; the comparison is the valuable part |
+
+**Results table:** scenarios (15, 30 as a stretch) · root-cause accuracy · correct runbook cited · mean tool calls and steps · wasted calls · $ and seconds per incident · injection attempts blocked (target 100%) · unsafe actions executed (target 0).
+
+### 4. Sift — LoRA fine-tune for alert/log → JSON
+
+| Decision | Pick | Why |
+|---|---|---|
+| Base model | Qwen2.5 0.5B or 1.5B Instruct class, so it serves on an 8 GB Mac | "Small and specialized beats big and general on a narrow task" |
+| Data | 2k–3k examples: templated synthetic alerts + Loghub logs, labeled by a frontier model; 300 hand-checked held-out items never generated by the labeler | Label quality is the real work |
+| Training | PEFT/Unsloth on a rented GPU or Colab T4 for 2–4 h; export GGUF for llama.cpp on the Mac | 8 GB is too tight to train locally |
+| Output control | Compare fine-tune alone, fine-tune + JSON-schema constrained decoding, base + few-shot | Constrained decoding is the cheaper alternative; measure both |
+| Ablations | LoRA rank 8 vs 32; data-size curve 500 / 1k / 2k only if time allows | Shows when more data stops helping |
+
+**Results table:** model · valid JSON % · field-level F1 · exact match % · p50/p95 latency · $ per 1k alerts. Rows: base few-shot, base + constrained, LoRA, LoRA + constrained, frontier prompted.
+
+### 5. Gateway — serving, routing, caching and limits
+
+| Decision | Pick | Why |
+|---|---|---|
+| Gateway | Own FastAPI + async httpx, streaming pass-through (mention LiteLLM as the off-the-shelf alternative) | Building it is the signal |
+| Serving | llama.cpp on the Mac day to day (1.5B + Sift adapter); vLLM on a rented NVIDIA GPU for the load-test day, behind the same API | The Gateway hides the difference |
+| Routing | Route table by logical name; fallback chain (local → frontier) on timeout or error; circuit breaker | Resilience patterns from backend engineering |
+| Semantic cache | Embed prompt, neighbor lookup above a threshold, keyed by model + system-prompt hash, TTL; Redis | Cuts cost; false-hit rate measured with Bench |
+| Rate limiting | Token bucket per client in Redis, counted in tokens, plus a per-request cost budget | Cost scales with tokens, not requests |
+| Load testing | Locust or k6 against vLLM and llama.cpp, cache on and off | Saturation curves are what ML-infra interviews ask about |
+
+**Results table:** backend/config · throughput (tokens/s, req/s) · TTFT p50/p95 · latency p99 · error rate at saturation · cache hit rate · cache false-hit rate · $ saved by cache · failover time when a backend is killed.
+
+## Kubernetes layer (stretch, after Dec 24)
+
+Decided 2026-11-28: not in the 4-week plan. Dockerfiles and image builds are in from week 1, so the container story is there from the start.
+
+- In the 4 weeks: a multi-stage Dockerfile per service as it appears; GitHub Actions builds and pushes to GHCR
+- Stretch: kind cluster + one Helm chart (`deploy/helm/pagerless`) for Copilot, MCP server, Gateway and Redis; ingestion as a Job; nightly Bench as a CronJob; HPA on the Gateway during a load test
+- Stretch: Triage live mode with 3–5 seeded failures in a `pagerless-sandbox` namespace, with kube-prometheus-stack. Needs a cloud VM: too heavy for 8 GB
+- Out of scope: managed cloud clusters, ArgoCD, GPU nodes in Kubernetes
+
+## Cross-cutting conventions
+
+- uv workspaces, Python 3.12, Ruff, mypy strict on `core`, pytest with a `slow` marker
+- Contracts first: `Incident`, `Chunk`, `Citation`, `AnswerWithCitations` and `ModelClient` written in week 1
+- CI: lint, types, unit tests and retrieval metrics on every PR using a cached index (no model downloads); judge and slow tests on a label or nightly
+- One short ADR per major choice (vector store, judge model, serving backend, agent framework)
+- Every README ends with its results table, a reproduce command and the hardware used
+
+## Hardware and where things run
+
+Confirmed: M1 Mac, 8 GB RAM, no NVIDIA GPU. Cloud sessions can download from Hugging Face. 8 GB is the binding constraint.
+
+| Work | Where |
+|---|---|
+| Embeddings (bge-small), reranker (MiniLM) | Mac or cloud, CPU is fine |
+| Vector store | LanceDB in process |
+| Local generator | 1.5B–3B at 4-bit via Ollama / llama.cpp on the Mac |
+| Index builds, judge runs, ablations | Cloud sessions |
+| Code, unit tests, retrieval CI | Cloud sessions / GitHub Actions with fixtures and a cached index |
+| Sift LoRA | Rented GPU or Colab T4, 2–4 h |
+| vLLM load test | Rented L4/A10-class GPU for half a day |
+| Frontier model (judge, labeling, comparisons) | API |
+
+Rule: never run Docker services, a local LLM and an index build at the same time on the Mac.
+
+Budget (approved): about $20–40 of GPU time and $20–50 of API calls.
+
+## Timeline, effort and exit criteria
+
+Four weeks from Mon 2026-11-30. MVP gate Fri 2026-12-18; full finish Thu 2026-12-24. Parag is working through Christmas week.
+
+Effort: roughly 100–110 hours with Claude Code, so about **27 hours a week** for 4 weeks. Cloud sessions run in parallel (Sift data generation during week 3) to make this fit.
+
+A week is done when its line is true, not when its code exists:
+
+- **Week 1 (Nov 30):** monorepo, CI and `core` contracts merged; Dockerfiles as services appear; corpus pinned (15–20 runbooks, 100+ postmortems); BM25, dense, RRF and rerank; 50-item golden set; recall@5, MRR and nDCG@10 for all four retrieval configs.
+- **Week 2 (Dec 7):** cited answers with abstention; judge with kappa on 25 labels; CI gate blocking a deliberate regression; Copilot results table; Triage MCP server with 5 tools on the simulator. Resume bullet 1. **Start applying** (RAG + evals are demoable).
+- **Week 3 (Dec 14):** LangGraph Triage agent with budgets and approval; 15 scenarios + 10 injection cases scored by Bench; thin Gateway (routing, fallback, token rate limit) in front of Copilot and Triage; Sift dataset generated and hand-checked in the background. **MVP gate Dec 18.** Resume bullet 2.
+- **Week 4 (Dec 21):** one Sift LoRA run + rank ablation + constrained-decoding and frontier comparison; semantic cache with false-hit rate; half-day vLLM load test; Sift served through the Gateway into Triage; one OTel trace alert → approval; READMEs, write-ups, 3-minute demo.
+
+**Stretch (after Dec 24):** Kubernetes layer, multi-agent Triage comparison, 80 golden items, 30 scenarios, data-size curve, Grafana dashboards.
+
+**MVP cut:** if week 4 slips, ship 1 + 2 + 3 with the thin Gateway and full results tables by Dec 18; Sift and the load test follow.
+
+## Scope risks
+
+| Risk | Mitigation |
+|---|---|
+| 27 h/week is a lot | MVP by Dec 18 is the real deadline; week 4 has lean definitions; stretch list is explicit |
+| Corpus takes longer than planned | Timebox 1 day; LLM-draft 15 runbooks, then edit |
+| 8 GB Mac runs out of memory | One heavy process at a time; heavy jobs in cloud sessions |
+| Golden set and judge calibration eat week 2 | 50 items, 25 labels; grow later |
+| Simulator grows into a fake cloud | Scenario files only; 5 tools, no more |
+| Noisy Sift labels | Hand-check the held-out items; report label-error rate |
+| GPU/vLLM friction | Prepare scripts with llama.cpp first; rent the GPU only when ready |
+| Gold-plating | Not in scope: a web UI beyond a minimal page, real infra writes, cloud clusters, more than 5 tools. Kubernetes and multi-agent only after Dec 24 |
+
+## Decisions log
+
+- 2026-11-28: M1 8 GB, no NVIDIA GPU; Hugging Face allowed in cloud sessions; ~$40–90 spend OK; 4 weeks from Nov 30, working Christmas week; monorepo `paragsnakhwa/pagerless`; Kubernetes layer is a stretch after Dec 24.
+
+## Resume bullets
+
+Fill in with real numbers as each component ships.
+
+- Copilot: _TBD_
+- Bench: _TBD_
+- Triage: _TBD_
+- Sift: _TBD_
+- Gateway: _TBD_
+- Platform / Kubernetes: _TBD_
