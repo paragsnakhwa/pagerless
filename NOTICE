@@ -1,0 +1,52 @@
+Pagerless Third-Party Notices
+=============================
+
+The source code and original documentation in this repository are licensed
+under the MIT License (see LICENSE).
+
+The pinned operational corpus under `corpus/` consists of openly licensed
+third-party runbooks and postmortems. Each file retains its original license,
+source URL, commit/revision pin, and attribution in its YAML front matter
+(see `corpus/README.md` and `docs/adr/0002-corpus-sources-and-licensing.md`):
+
+1. Prometheus Operator Runbooks
+   Source: https://github.com/prometheus-operator/runbooks
+   License: Apache-2.0
+   Attribution: prometheus-operator/runbooks contributors
+
+2. GitLab.com Production Runbooks
+   Source: https://gitlab.com/gitlab-com/runbooks
+   License: MIT
+   Attribution: GitLab B.V. and contributors
+
+3. mybinder.org Incident Reports
+   Source: https://github.com/jupyterhub/mybinder.org-deploy
+   License: BSD-3-Clause
+   Attribution: Project Jupyter / mybinder.org contributors
+
+4. Rust Blog Incident Posts
+   Source: https://github.com/rust-lang/blog.rust-lang.org
+   License: MIT OR Apache-2.0
+   Attribution: The Rust Project Developers
+
+5. Matrix.org Postmortems
+   Source: https://github.com/matrix-org/matrix.org
+   License: CC-BY-SA-4.0
+   Attribution: The Matrix.org Foundation and contributors
+   Note: Modified or redistributed versions of CC-BY-SA-4.0 files must remain
+   under CC-BY-SA-4.0.
+
+6. Wikimedia / Wikitech Incident Status Reports
+   Source: https://wikitech.wikimedia.org/wiki/Incident_status
+   License: CC-BY-SA-4.0
+   Attribution: Wikimedia Foundation and Wikitech contributors
+   Note: Modified or redistributed versions of CC-BY-SA-4.0 files must remain
+   under CC-BY-SA-4.0.
+
+External Benchmark Datasets (Not Committed)
+-------------------------------------------
+
+`packages/sift` references line windows from Loghub (https://github.com/logpai/loghub),
+which is downloaded at build time rather than committed to this repository.
+Loghub is provided for research/academic use; please follow Loghub's license
+and citation terms when running the Sift dataset builder.

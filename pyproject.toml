@@ -1,0 +1,77 @@
+[project]
+name = "pagerless"
+version = "0.1.0"
+description = "Workspace root for the Pagerless monorepo."
+requires-python = ">=3.12"
+dependencies = [
+  "pagerless-core",
+  "pagerless-copilot",
+  "pagerless-bench",
+  "pagerless-triage",
+  "pagerless-sift",
+  "pagerless-gateway",
+  "pagerless-demo",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "mypy>=1.10",
+    "ruff>=0.5",
+    "types-pyyaml>=6.0.12.20261122",
+    "anyio>=4.16.0",
+    "fakeredis[lua]>=2.26",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+pagerless-core = { workspace = true }
+pagerless-copilot = { workspace = true }
+pagerless-bench = { workspace = true }
+pagerless-triage = { workspace = true }
+pagerless-sift = { workspace = true }
+pagerless-gateway = { workspace = true }
+pagerless-demo = { workspace = true }
+
+[tool.pytest.ini_options]
+testpaths = ["packages"]
+markers = ["slow: needs model weights or network; skipped in per-PR CI"]
+addopts = "-m 'not slow' --import-mode=importlib"
+
+[tool.mypy]
+strict = true
+packages = ["pagerless_core", "pagerless_copilot.retrieval", "pagerless_copilot.answer", "pagerless_copilot.evaluate", "pagerless_bench", "pagerless_triage", "pagerless_demo", "pagerless_gateway", "pagerless_sift"]
+
+[[tool.mypy.overrides]]
+# Third-party libraries without type information.
+module = ["bm25s", "bm25s.*", "Stemmer", "lancedb", "lancedb.*", "sentence_transformers", "sentence_transformers.*", "torch", "torch.*", "transformers", "transformers.*", "peft", "peft.*", "safetensors", "safetensors.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Training code calls into transformers/peft, which are partly untyped (and absent in CI).
+module = ["pagerless_sift.train"]
+disallow_untyped_calls = false
+disallow_untyped_decorators = false
+warn_unused_ignores = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+# Corpus files are pinned third-party text; their manifest hashes must not change.
+extend-exclude = ["corpus"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# One-page UIs: HTML, CSS and JS in a string, not worth wrapping.
+"packages/copilot/src/pagerless_copilot/web.py" = ["E501"]
+"packages/triage/src/pagerless_triage/ui.py" = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["pagerless_core", "pagerless_copilot", "pagerless_bench", "pagerless_triage", "pagerless_sift", "pagerless_gateway", "pagerless_demo"]
