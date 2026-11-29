@@ -16,6 +16,34 @@ The edge doesn't come from using RAG, agents or LoRA; most candidates list those
 
 The Gateway is the spine: no service talks to a model directly, so routing, caching, cost limits and tracing happen in one place, and Bench can swap any model by changing one config.
 
+```mermaid
+flowchart TB
+  subgraph IP["Incident path"]
+    A["Alert<br/>raw logs, JSON"] --> S["Sift<br/>LoRA to Incident"] --> T["Triage agent<br/>LangGraph"]
+    T <--> M["MCP tools<br/>5, read-only"]
+    T -- "proposes, waits for approval" --> E["Engineer<br/>approves action"]
+  end
+  subgraph RAG["Copilot: RAG pipeline"]
+    C1["Corpus<br/>pinned docs"] --> C2["Chunk<br/>by heading"] --> C3["Retrieve<br/>BM25 + dense"] --> C4["Fuse<br/>RRF, top 30"] --> C5["Rerank<br/>keep top 5"] --> C6["Answer<br/>cited, or none"]
+  end
+  M -- "search_runbooks" --> RAG
+  subgraph GW["Gateway: one OpenAI-style endpoint, logical model names"]
+    G1["routing"] ~~~ G2["semantic cache"] ~~~ G3["token rate limits"] ~~~ G4["fallback"]
+  end
+  IP -- "model calls" --> GW
+  RAG -- "model calls" --> GW
+  subgraph MD["Models"]
+    F["Frontier API<br/>answers and judge"] ~~~ L["Local on the Mac<br/>1.5B + Sift adapter"] ~~~ V["vLLM, rented GPU<br/>load test only"] ~~~ X["Embed + rerank<br/>bge-small, MiniLM"]
+  end
+  GW --> MD
+  subgraph BN["Bench: evals and observability"]
+    B1["Golden set<br/>50 graded Qs"] --> B2["Runners<br/>each service"] --> B3["Metrics<br/>recall, nDCG"] --> B4["LLM judge<br/>kappa-checked"] --> B5["CI gate<br/>fails on a drop"]
+    B6["Telemetry: OTel spans from every service to Jaeger"]
+  end
+  BN -. "scores" .-> IP
+  BN -. "scores" .-> RAG
+```
+
 **Incident path (the interview demo):**
 1. An alert arrives (Alertmanager-style JSON or raw log lines). Sift turns it into a typed `Incident`: service, severity, symptom, error signature, suspected component.
 2. Triage investigates with read-only MCP tools (metrics, logs, recent deploys, pod state). One tool, `search_runbooks`, calls Copilot.
