@@ -1,0 +1,173 @@
+# Pinned sources for the Copilot corpus.
+# Rebuild with: uv run python -m pagerless_copilot.ingest build
+# Every repo is pinned to a commit, so rebuilding produces the same files and hashes.
+
+[repos.prometheus-operator]
+url = "https://github.com/prometheus-operator/runbooks.git"
+commit = "a685d14cf5128bb30e2bf935c3983decd772d885"
+license = "Apache-2.0"
+attribution = "prometheus-operator/runbooks contributors"
+web_url = "https://github.com/prometheus-operator/runbooks/blob/{commit}/{path}"
+
+[repos.gitlab]
+url = "https://gitlab.com/gitlab-com/runbooks.git"
+commit = "17c32a024c649306762ef2ce2e3dcd4b287a3a63"
+license = "MIT"
+attribution = "GitLab B.V. and gitlab-com/runbooks contributors"
+web_url = "https://gitlab.com/gitlab-com/runbooks/-/blob/{commit}/{path}"
+
+[repos.mybinder]
+url = "https://github.com/jupyterhub/mybinder.org-deploy.git"
+commit = "2c31270c55351cf594ac39f16e21c247ebbf746f"
+license = "BSD-3-Clause"
+attribution = "JupyterHub / mybinder.org operators"
+web_url = "https://github.com/jupyterhub/mybinder.org-deploy/blob/{commit}/{path}"
+
+[repos.rust-blog]
+url = "https://github.com/rust-lang/blog.rust-lang.org.git"
+commit = "ec5be3bed6b65bb583047caf5cb92b876a1f4f04"
+license = "MIT OR Apache-2.0"
+attribution = "The Rust Project"
+web_url = "https://blog.rust-lang.org/{fm_path}/"
+
+[repos.matrix]
+url = "https://github.com/matrix-org/matrix.org.git"
+commit = "96866d7b0f0c58a5bb9194e1000a7c60da22c7cc"
+license = "CC-BY-SA-4.0"
+attribution = "The Matrix.org Foundation C.I.C. and contributors"
+web_url = "https://github.com/matrix-org/matrix.org/blob/{commit}/{path}"
+
+# ---------------------------------------------------------------- runbooks (18)
+# Kubernetes and node alerts (Prometheus Operator)
+
+[[runbooks]]
+id = "runbook-kubernetes-pod-crashlooping"
+repo = "prometheus-operator"
+path = "content/runbooks/kubernetes/KubePodCrashLooping.md"
+
+[[runbooks]]
+id = "runbook-kubernetes-pod-not-ready"
+repo = "prometheus-operator"
+path = "content/runbooks/kubernetes/KubePodNotReady.md"
+
+[[runbooks]]
+id = "runbook-kubernetes-node-not-ready"
+repo = "prometheus-operator"
+path = "content/runbooks/kubernetes/KubeNodeNotReady.md"
+
+[[runbooks]]
+id = "runbook-kubernetes-pv-filling-up"
+repo = "prometheus-operator"
+path = "content/runbooks/kubernetes/KubePersistentVolumeFillingUp.md"
+
+[[runbooks]]
+id = "runbook-kubernetes-cpu-throttling-high"
+repo = "prometheus-operator"
+path = "content/runbooks/kubernetes/CPUThrottlingHigh.md"
+
+[[runbooks]]
+id = "runbook-kubernetes-deployment-replicas-mismatch"
+repo = "prometheus-operator"
+path = "content/runbooks/kubernetes/KubeDeploymentReplicasMismatch.md"
+
+[[runbooks]]
+id = "runbook-node-filesystem-space-filling-up"
+repo = "prometheus-operator"
+path = "content/runbooks/node/NodeFilesystemSpaceFillingUp.md"
+
+[[runbooks]]
+id = "runbook-etcd-insufficient-members"
+repo = "prometheus-operator"
+path = "content/runbooks/etcd/etcdInsufficientMembers.md"
+
+# Postgres, Redis, queues, storage and edge (GitLab.com production runbooks)
+
+[[runbooks]]
+id = "runbook-postgres-long-running-transaction"
+repo = "gitlab"
+path = "docs/patroni/postgres-long-running-transaction.md"
+
+[[runbooks]]
+id = "runbook-postgres-xid-wraparound"
+repo = "gitlab"
+path = "docs/patroni/pg_xid_wraparound_alert.md"
+
+[[runbooks]]
+id = "runbook-postgres-primary-unresponsive"
+repo = "gitlab"
+path = "docs/patroni/primary-unresponsive-assess-before-failover.md"
+
+[[runbooks]]
+id = "runbook-patroni-unhealthy-node"
+repo = "gitlab"
+path = "docs/patroni/unhealthy_patroni_node_handling.md"
+
+[[runbooks]]
+id = "runbook-pgbouncer-saturation"
+repo = "gitlab"
+path = "docs/pgbouncer/pgbouncer-saturation.md"
+
+[[runbooks]]
+id = "runbook-redis-sre-survival-guide"
+repo = "gitlab"
+path = "docs/redis/redis-survival-guide-for-sres.md"
+
+[[runbooks]]
+id = "runbook-sidekiq-runaway-backlog"
+repo = "gitlab"
+path = "docs/sidekiq/runaway-sidekiq-backlog.md"
+
+[[runbooks]]
+id = "runbook-gitaly-down"
+repo = "gitlab"
+path = "docs/gitaly/gitaly-down.md"
+
+[[runbooks]]
+id = "runbook-elasticsearch-disk-saturation"
+repo = "gitlab"
+path = "docs/elastic/disk_space_saturation.md"
+
+[[runbooks]]
+id = "runbook-helm-upgrade-stuck"
+repo = "gitlab"
+path = "docs/kube/helm-upgrade-stuck.md"
+
+# ---------------------------------------------------------------- postmortems
+# Wikimedia incident reports are added by `fetch-wikimedia` (MediaWiki API, not git).
+
+[[postmortems]]
+repo = "mybinder"
+org = "mybinder"
+glob = "docs/source/incident-reports/20*.md"
+
+[[postmortems]]
+repo = "rust-blog"
+org = "rust"
+paths = [
+  "content/inside-rust/dns-outage-portmortem.md",
+  "content/inside-rust/docsrs-outage-postmortem.md",
+  "content/inside-rust/rustup-1.24.0-incident-report.md",
+  "content/inside-rust/crates-io-malware-postmortem.md",
+  "content/inside-rust/crates-io-postmortem.md",
+  "content/inside-rust/crates-io-incident-report.md",
+  "content/inside-rust/cargo-postmortem.md",
+  "content/Update-on-crates.io-incident.md",
+  "content/crates-io-security-session-cookies.md",
+]
+
+[[postmortems]]
+repo = "matrix"
+org = "matrix"
+paths = [
+  "content/blog/2017/01/2017-01-25-matrix-org-homeserver-outage-25th-jan-2017.md",
+  "content/blog/2019/05/2019-05-08-post-mortem-and-remediations-for-apr-11-security-incident.md",
+  "content/blog/2024/04/2024-04-25-morg-post-mortem.md",
+  "content/blog/2025/07/2025-07-23-postgres-corruption-postmortem.md",
+  "content/blog/2025/10/2025-10-29-post-mortem.md",
+]
+
+[postmortems.ids]
+# File names and titles here don't say what broke, so these ids are picked by hand.
+"content/blog/2019/05/2019-05-08-post-mortem-and-remediations-for-apr-11-security-incident.md" = "pm-matrix-infrastructure-breach-2019-05"
+"content/blog/2024/04/2024-04-25-morg-post-mortem.md" = "pm-matrix-homeserver-outage-2024-04"
+"content/blog/2025/10/2025-10-29-post-mortem.md" = "pm-matrix-database-failover-2025-10"
