@@ -40,8 +40,8 @@ flowchart TB
     B1["Golden set<br/>50 graded Qs"] --> B2["Runners<br/>each service"] --> B3["Metrics<br/>recall, nDCG"] --> B4["LLM judge<br/>kappa-checked"] --> B5["CI gate<br/>fails on a drop"]
     B6["Telemetry: OTel spans from every service to Jaeger"]
   end
-  BN -. "scores" .-> IP
-  BN -. "scores" .-> RAG
+  BN -. scores .-> IP
+  BN -. scores .-> RAG
 ```
 
 **Incident path (the interview demo):**
