@@ -19,7 +19,7 @@ Coding guidelines (think before coding, simplicity first, surgical changes, goal
 | `packages/sift` | LoRA fine-tune of a small open model: alert/log → strict `Incident` JSON; compared with constrained decoding and a frontier model |
 | `packages/gateway` | OpenAI-compatible FastAPI proxy: route table, fallback + circuit breaker, semantic cache, token-bucket limits, load tests |
 | `corpus/` | Pinned runbooks + postmortems with a content-hash manifest |
-| `deploy/` | Docker Compose (Jaeger, Redis; Prometheus/Grafana optional). Helm chart and kind config are a post-Dec-24 stretch |
+| `deploy/` | Docker Compose (Jaeger, Redis; Prometheus/Grafana optional). Helm charts and kind config are a stretch after the MVP gate |
 | `docs/` | PLAN.md, ADRs, write-ups |
 
 **Incident path (the demo):** alert → Sift → `Incident` → Triage investigates with MCP tools (one tool, `search_runbooks`, calls Copilot) → proposed diagnosis and actions → human approval → action simulated, never run against real infrastructure.
@@ -41,9 +41,9 @@ Hardware: M1 Mac, 8 GB RAM, no NVIDIA GPU. Cloud sessions can download from Hugg
 - `bm25s` for lexical search; bge-small-class embeddings; LanceDB (embedded, no server); MiniLM cross-encoder (bge-reranker-base as a cloud ablation); RRF in our own code
 - Frontier model via API for reported numbers and the judge; 1.5B–3B models via Ollama / llama.cpp locally as the cheap option
 - MCP official Python SDK; **LangGraph for the Triage agent only** (budgets, checkpoints, `interrupt()` for approval). No LangChain elsewhere
-- PEFT/Unsloth on a rented GPU or Colab for LoRA (0.5B–1.5B base; GGUF export for the Mac); vLLM on a rented NVIDIA GPU for the load test
+- Plain PyTorch training loop with PEFT LoRA layers on a rented GPU or Colab (0.5B–1.5B base; GGUF export for the Mac); vLLM on a rented NVIDIA GPU for the load test
 - Redis for the semantic cache and rate limits; Locust or k6 for load tests
-- Docker multi-stage builds from week 1, GitHub Actions → GHCR; kind + Helm for the Kubernetes layer is a stretch after Dec 24
+- Docker multi-stage builds from week 1, GitHub Actions → GHCR; kind + Helm for the Kubernetes layer is a stretch after the MVP gate (see PLAN.md)
 
 ## How to work in this repo
 
