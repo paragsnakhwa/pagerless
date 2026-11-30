@@ -20,7 +20,8 @@ from typing import Literal
 import anthropic
 from anthropic.types.beta import BetaMessageParam, BetaOutputConfigParam
 
-from pagerless_core.model_client import ChatMessage, Completion, Role
+from pagerless_core.model_client import ChatMessage, Completion, ModelRefusedError, Role
+from pagerless_core.model_client import resolve_route as _resolve_route
 
 DEFAULT_ROUTES: Mapping[str, str] = {
     "copilot-answer": "claude-opus-5-5",
@@ -46,13 +47,7 @@ def has_credentials() -> bool:
 
 
 def resolve_route(logical: str, routes: Mapping[str, str] = DEFAULT_ROUTES) -> str:
-    env = os.environ.get("PAGERLESS_MODEL_" + logical.upper().replace("-", "_"))
-    if env:
-        return env
-    try:
-        return routes[logical]
-    except KeyError:
-        raise KeyError(f"no route for logical model {logical!r}") from None
+    return _resolve_route(logical, routes)
 
 
 def cost_usd(model: str, input_tokens: int, output_tokens: int) -> float | None:
@@ -60,10 +55,6 @@ def cost_usd(model: str, input_tokens: int, output_tokens: int) -> float | None:
     if price is None:
         return None
     return (input_tokens * price[0] + output_tokens * price[1]) / 1_000_000
-
-
-class ModelRefusedError(RuntimeError):
-    """The model (and any fallback) declined the request."""
 
 
 class AnthropicModelClient:
@@ -85,7 +76,20 @@ class AnthropicModelClient:
         max_tokens: int = 1024,
         temperature: float = 0.0,
     ) -> Completion:
-        """Call the model behind logical name ``model``.
+        """Call the model behind logical name ``model``."""
+        return self.complete_model(
+            messages, model_id=resolve_route(model, self._routes), max_tokens=max_tokens
+        )
+
+    def complete_model(
+        self,
+        messages: list[ChatMessage],
+        *,
+        model_id: str,
+        max_tokens: int = 1024,
+        temperature: float = 0.0,
+    ) -> Completion:
+        """Call a concrete Claude model id (routing already done, e.g. by ``RoutedModelClient``).
 
         ``temperature`` is accepted for the protocol but not sent: current Claude models
         reject sampling parameters. Thinking is adaptive and always on; ``effort`` sets depth,
@@ -101,7 +105,7 @@ class AnthropicModelClient:
         output_config: BetaOutputConfigParam = {"effort": self._effort}
         t0 = time.perf_counter()
         response = self._client.beta.messages.create(
-            model=resolve_route(model, self._routes),
+            model=model_id,
             max_tokens=max_tokens,
             system=system or anthropic.omit,
             messages=turns,

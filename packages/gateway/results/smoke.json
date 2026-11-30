@@ -1,0 +1,41 @@
+{
+ "calls": [
+  {
+   "call": "first call",
+   "status": 200,
+   "latency_ms": 6061.8,
+   "cache": "miss",
+   "backend": "gemini-flash-lite",
+   "cost_usd": 0.00120675
+  },
+  {
+   "call": "exact repeat",
+   "status": 200,
+   "latency_ms": 2.0,
+   "cache": "hit-exact",
+   "backend": null,
+   "cost_usd": 0.0
+  },
+  {
+   "call": "paraphrase",
+   "status": 200,
+   "latency_ms": 2636.1,
+   "cache": "miss",
+   "backend": "gemini-flash-lite",
+   "cost_usd": 0.000859
+  },
+  {
+   "call": "different question",
+   "status": 200,
+   "latency_ms": 5170.1,
+   "cache": "miss",
+   "backend": "gemini-flash-lite",
+   "cost_usd": 0.001519
+  }
+ ],
+ "_meta": {
+  "stub_cheap_latency_s": 0.8,
+  "stub_frontier_latency_s": 2.0,
+  "wall_s": 20.3
+ }
+}

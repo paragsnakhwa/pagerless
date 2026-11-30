@@ -1,0 +1,68 @@
+{
+ "no-fallback": {
+  "during_outage": {
+   "requests": 10468,
+   "ok": 0,
+   "errors_5xx": 10468,
+   "rate_limited_429": 0,
+   "p50_ms": NaN,
+   "p95_ms": NaN,
+   "cost_usd": 0,
+   "cost_per_1k_usd": 0.0,
+   "cache_hit_rate": null,
+   "wrong_answers": null,
+   "by_backend": {}
+  },
+  "error_rate_during_outage": 1.0,
+  "first_success_s": null,
+  "back_on_cheap_after_restore_s": NaN,
+  "calls_to_dead_backend": 20
+ },
+ "fallback, no breaker": {
+  "during_outage": {
+   "requests": 96,
+   "ok": 96,
+   "errors_5xx": 0,
+   "rate_limited_429": 0,
+   "p50_ms": 3242.4,
+   "p95_ms": 3391.2,
+   "cost_usd": 0.176217,
+   "cost_per_1k_usd": 1.8356,
+   "cache_hit_rate": 0.0,
+   "wrong_answers": null,
+   "by_backend": {
+    "frontier": 96
+   }
+  },
+  "error_rate_during_outage": 0.0,
+  "first_success_s": 0.18,
+  "back_on_cheap_after_restore_s": 1.66,
+  "calls_to_dead_backend": 96
+ },
+ "fallback + breaker": {
+  "during_outage": {
+   "requests": 127,
+   "ok": 127,
+   "errors_5xx": 0,
+   "rate_limited_429": 0,
+   "p50_ms": 2268.7,
+   "p95_ms": 3245.8,
+   "cost_usd": 0.233085,
+   "cost_per_1k_usd": 1.8353,
+   "cache_hit_rate": 0.0,
+   "wrong_answers": null,
+   "by_backend": {
+    "frontier": 127
+   }
+  },
+  "error_rate_during_outage": 0.0,
+  "first_success_s": 0.18,
+  "back_on_cheap_after_restore_s": 2.83,
+  "calls_to_dead_backend": 18
+ },
+ "_meta": {
+  "stub_cheap_latency_s": 0.8,
+  "stub_frontier_latency_s": 2.0,
+  "wall_s": 126.8
+ }
+}

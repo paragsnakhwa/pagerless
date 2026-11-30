@@ -1760,6 +1760,7 @@ version = "0.1.0"
 source = { editable = "packages/core" }
 dependencies = [
     { name = "anthropic" },
+    { name = "httpx" },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
@@ -1769,6 +1770,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", specifier = ">=2.14.0" },
+    { name = "httpx", specifier = ">=0.29.0" },
     { name = "opentelemetry-api", specifier = ">=1.45.2" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.45.2" },
     { name = "opentelemetry-sdk", specifier = ">=1.45.2" },
@@ -1799,11 +1801,30 @@ name = "pagerless-gateway"
 version = "0.1.0"
 source = { editable = "packages/gateway" }
 dependencies = [
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "numpy" },
     { name = "pagerless-core" },
+    { name = "pyyaml" },
+    { name = "uvicorn" },
+]
+
+[package.optional-dependencies]
+models = [
+    { name = "pagerless-copilot", extra = ["models"] },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pagerless-core", editable = "packages/core" }]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.29.0" },
+    { name = "numpy", specifier = ">=2.0" },
+    { name = "pagerless-copilot", extras = ["models"], marker = "extra == 'models'", editable = "packages/copilot" },
+    { name = "pagerless-core", editable = "packages/core" },
+    { name = "pyyaml", specifier = ">=6.0.4" },
+    { name = "uvicorn", specifier = ">=0.30" },
+]
+provides-extras = ["models"]
 
 [[package]]
 name = "pagerless-sift"
