@@ -1,0 +1,19 @@
+# CI regression gate for Copilot retrieval on golden set v1 (68 answerable items).
+#
+# Retrieval is deterministic for a fixed corpus, golden set and model: two full runs of all
+# four modes on 2026-11-30 gave identical quality metrics (run-to-run spread 0.000). So the
+# drop limits are set by granularity instead of noise: one item losing its only relevant
+# doc from the top 5 moves recall@5 by 1/68 = 0.015. max_drop 0.02 tolerates that and
+# fails on two. Floors catch a baseline that was quietly regenerated at a worse level.
+allow_missing: false
+rules:
+  recall@5: {floor: 0.85, max_drop: 0.02}
+  mrr:      {floor: 0.85, max_drop: 0.02}
+  ndcg@10:  {floor: 0.85, max_drop: 0.02}
+  # Latency: lower is better. Generous because CI runners and laptops differ.
+  retrieval_latency_p95_ms: {max_drop: 50, lower_is_better: true}
+  # Judge metrics (bench copilot-answers, needs ANTHROPIC_API_KEY) are noisy; enable with
+  # max_drop at 2-3x their measured run-to-run spread once a baseline exists.
+  # faithfulness:      {floor: 0.85, max_drop: 0.05}
+  # citation_accuracy: {floor: 0.80, max_drop: 0.05}
+  # abstention_rate:   {floor: 0.80, max_drop: 0.10}

@@ -42,8 +42,8 @@ Rules:
 class AnswerConfig:
     min_rerank_score: float | None = -2.0
     """Abstain without calling the model if the top reranked hit scores below this
-    (MiniLM ms-marco logit). -2.0 caught 6/6 unanswerable dev queries while losing 3/32
-    answerable ones; provisional until Bench's golden set recalibrates it. None disables
+    (MiniLM ms-marco logit). On Bench golden set v1, -2.0 refuses 10/12 unanswerable
+    questions and 1/68 answerable ones (retrieval-level; recheck on judged answers). None disables
     the check, which modes without a reranker need (their scores are not calibrated)."""
     max_tokens: int = 1024
 

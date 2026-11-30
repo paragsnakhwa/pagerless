@@ -3,7 +3,10 @@ name = "pagerless-core"
 version = "0.1.0"
 description = "Shared contracts for Pagerless: schemas, ModelClient protocol, tracing helpers."
 requires-python = ">=3.12"
-dependencies = ["pydantic>=2.6"]
+dependencies = [
+    "anthropic>=2.14.0",
+    "pydantic>=2.6",
+]
 
 [build-system]
 requires = ["hatchling"]

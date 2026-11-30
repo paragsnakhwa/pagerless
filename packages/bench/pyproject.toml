@@ -3,7 +3,15 @@ name = "pagerless-bench"
 version = "0.1.0"
 description = "Eval harness: golden sets, retrieval metrics, LLM judge, CI gates."
 requires-python = ">=3.12"
-dependencies = ["pagerless-core"]
+dependencies = [
+    "pagerless-copilot",
+    "pagerless-core",
+    "pydantic>=2.6",
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+bench = "pagerless_bench.cli:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -14,3 +22,4 @@ packages = ["src/pagerless_bench"]
 
 [tool.uv.sources]
 pagerless-core = { workspace = true }
+pagerless-copilot = { workspace = true }
