@@ -141,7 +141,7 @@ def test_answer_eval_aggregates_judge_scores_and_cost() -> None:
     m = report.metrics
     assert m["faithfulness"] == 0.5 and m["citation_accuracy"] == 1.0
     assert m["correctness"] == 4.0
-    # The unanswerable item's top score (-5) is below the -2.0 rerank threshold: abstains
+    # The unanswerable item's top score (-5) is below the -4.0 rerank threshold: abstains
     # before any model call, so 2 answer calls + 3 judge calls.
     assert m["abstention_rate"] == 1.0 and m["false_abstention_rate"] == 0.0
     assert client.calls.count("copilot-answer") == 2 and client.calls.count("judge") == 3

@@ -270,7 +270,7 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--limit", type=int, default=0)
     a.add_argument(
         "--min-rerank-score",
-        default="-2.0",
+        default="-4.0",
         help="abstain below this top rerank score; 'none' sends every item to the model "
         "and prints an answer-level threshold sweep",
     )

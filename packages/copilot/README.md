@@ -11,7 +11,7 @@ question
   ├─► BM25 (bm25s, stemmed)            top 30 chunks ┐
   └─► dense (bge-small-en-v1.5, LanceDB) top 30 chunks ┴─► RRF (k=60) ─► MiniLM cross-encoder ─► top 5
                                                                                 │
-             abstain if top rerank score < -2.0  ◄──────────────────────────────┤
+             abstain if top rerank score < -4.0  ◄──────────────────────────────┤
                                                                                 ▼
                                  ModelClient("copilot-answer") with tagged sources
                                                                                 ▼
@@ -61,14 +61,30 @@ run through `bench copilot-retrieval`. Full breakdown, confidence intervals and 
 - The reranker is the stage that pays: MRR +0.045 over BM25 (95% CI +0.002 to +0.096), with
   the biggest gain on multi-hop questions (nDCG@10 0.74 → 0.92). Hybrid without rerank is
   level with BM25 on this set.
-- Abstention threshold **-2.0** on the top rerank score: 10/12 unanswerable questions
-  refused, 1/68 answerable ones wrongly refused. Kept as the default.
+- Abstention threshold **-4.0** on the top rerank score (was -2.0): it stops 10/12
+  unanswerable questions before the model is called and none of the 68 answerable ones.
+  At -2.0 the same 10 were caught but one answerable question was lost too.
 
 Earlier dev set (38 queries on 55 docs, PR #4), for reference: hybrid + rerank recall@5
 0.969, MRR 0.923; BM25 0.922 / 0.905. `uv run python -m pagerless_copilot eval` still runs it.
 
-Not measured yet: faithfulness, citation accuracy, answer-level abstention rate and $/query.
-`bench copilot-answers` measures them once `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` is set.
+Answer quality on the same 80 items (`bench copilot-answers`, 2026-11-30). Answers by
+`gemini-3.1-flash-lite`, graded by `gemini-3.5-flash` (Google served it as `gemini-3.6-flash`).
+Rerank gate off, so every question reached the model:
+
+| Metric | Value |
+|---|---|
+| Faithfulness (answered questions) | 0.985 |
+| Citation accuracy | 0.985 |
+| Correctness, 1-5 (68 answerable) | 4.18 |
+| Unanswerable refused | 12/12 |
+| Answerable wrongly refused | 2/68 |
+| $/query (list price) | $0.0008 |
+| Answer p95 latency (retrieve + rerank + generate) | 5.8 s |
+
+Correctness by category: postmortem facts 4.65, runbook lookups 4.50, symptom-to-cause
+3.62, multi-hop 3.58. The judge is a Gemini model grading a Gemini model, so scores may be
+lenient; judge-versus-human kappa is not measured yet. Details: [Bench README](../bench/README.md#results).
 
 Hardware: cloud session, 4 vCPU Intel Xeon @ 2.10 GHz, no GPU. Embedding the corpus took 62 s.
 Reproduce: `uv run python -m pagerless_copilot build-index && uv run bench copilot-retrieval`.
