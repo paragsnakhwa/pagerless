@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 
 from pagerless_copilot.retrieval.types import RetrievalResult, ScoredChunk
 from pagerless_core import AnswerWithCitations, ChatMessage, Citation, Completion, ModelClient, Role
+from pagerless_core.tracing import set_attributes, span
 
 ANSWER_MODEL = "copilot-answer"
 """Logical model name; the Gateway (or a direct ModelClient) maps it to a real model."""
@@ -60,6 +61,24 @@ class AnswerTrace:
     abstain_reason: str | None = None
     raw_text: str | None = None
     extra: dict[str, float] = field(default_factory=dict)
+
+
+class StubAnswerClient:
+    """Stands in for the answer model when no API key is set, so the whole pipeline and its
+    trace still run. It calls no model: it names the top source and says so. Tokens are 0
+    and cost is unknown (None), so no price is ever invented."""
+
+    def complete(
+        self,
+        messages: list[ChatMessage],
+        *,
+        model: str,
+        max_tokens: int = 1024,
+        temperature: float = 0.0,
+    ) -> Completion:
+        m = CITATION_RE.search(messages[-1].content)
+        text = f"Stub answer, no model was called. Top source: {m.group(0)}" if m else ABSTAIN_TOKEN
+        return Completion(text=text, model="stub", input_tokens=0, output_tokens=0, latency_ms=0.0)
 
 
 def format_sources(hits: tuple[ScoredChunk, ...]) -> str:
@@ -123,7 +142,28 @@ def answer_question(
     client: ModelClient,
     config: AnswerConfig | None = None,
 ) -> AnswerTrace:
-    config = config or AnswerConfig()
+    """Answer from the retrieved chunks, inside a ``copilot.answer`` span.
+
+    Wrap ``client`` in ``TracedModelClient`` to get the model call as a child span.
+    """
+    with span("copilot.answer") as s:
+        trace = _answer(question, retrieval, client, config or AnswerConfig())
+        set_attributes(
+            s,
+            {
+                "pagerless.abstained": trace.answer.abstained,
+                "pagerless.abstain_reason": trace.abstain_reason,
+                "pagerless.citations": [c.render() for c in trace.answer.citations],
+                "pagerless.dropped_citations": list(trace.dropped_citations),
+                "pagerless.model_called": trace.completion is not None,
+            },
+        )
+        return trace
+
+
+def _answer(
+    question: str, retrieval: RetrievalResult, client: ModelClient, config: AnswerConfig
+) -> AnswerTrace:
     hits = retrieval.hits
     if not hits:
         return _abstain(retrieval, "no_hits")
