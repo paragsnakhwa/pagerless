@@ -179,6 +179,10 @@ def run_answer_eval(
             "id": item.id,
             "category": item.category.value,
             "answer": trace.answer.answer,
+            # What the judge saw, so a human can grade the same material (bench review-sheets).
+            "contexts": [
+                {"doc_id": c.doc_id, "text": c.text} for c in _generated(item.id, trace).contexts
+            ],
             "abstained": trace.answer.abstained,
             "abstain_reason": trace.abstain_reason,
             "answerable": item.is_answerable,
