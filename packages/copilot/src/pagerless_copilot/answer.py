@@ -41,11 +41,12 @@ Rules:
 
 @dataclass(frozen=True, slots=True)
 class AnswerConfig:
-    min_rerank_score: float | None = -2.0
+    min_rerank_score: float | None = -4.0
     """Abstain without calling the model if the top reranked hit scores below this
-    (MiniLM ms-marco logit). On Bench golden set v1, -2.0 refuses 10/12 unanswerable
-    questions and 1/68 answerable ones (retrieval-level; recheck on judged answers). None disables
-    the check, which modes without a reranker need (their scores are not calibrated)."""
+    (MiniLM ms-marco logit). On Bench golden set v1, -4.0 stops 10/12 unanswerable
+    questions before the model call and none of the 68 answerable ones; the model itself
+    refuses the other 2 (judged run, gemini-3.1-flash-lite). None disables the check,
+    which modes without a reranker need (their scores are not calibrated)."""
     max_tokens: int = 1024
 
 

@@ -116,7 +116,15 @@ wrongly refused. The two misses are near-misses: a CockroachDB question that mat
 Postgres runbook, and a question about an AWS outage that isn't in the corpus. A threshold
 of 0.0 catches all 12 but refuses 10% of good questions. I chose to err toward refusing
 because a confident wrong answer during an incident is the worst failure.
-Faithfulness and citation accuracy of generated answers: **TBD** (needs the judge).
+Then I replayed the real answers: with the gate switched off, the model (`gemini-3.1-flash-lite`)
+refused all 12 unanswerable questions by itself and wrongly refused 2 of 68 answerable ones.
+So I moved the threshold to -4.0: it stops the same 10 before the model call and loses none
+of the 68 (-2.0 lost 3 answer-level). Honest caveat: the gate adds no safety on this set,
+only saved calls and a second line of defence, and the margin is thin (lowest answerable
+top score is -3.28) on only 12 unanswerable questions.
+Judged answer quality on 80 questions (answers `gemini-3.1-flash-lite`, judge
+`gemini-3.5-flash`): faithfulness 0.985, citation accuracy 0.985, correctness 4.18/5, $0.0008
+per query, p95 5.8 s. Weakest categories: symptom-to-cause 3.62 and multi-hop 3.58.
 
 ### Q: Why LanceDB? Why not Pinecone, pgvector or FAISS?
 It's embedded: files on disk, no server, which fits an 8 GB laptop and CI. At about a
@@ -165,7 +173,7 @@ like "Kyverno" or "Rustup". The reranker is what pays, mostly on multi-hop quest
 
 ## 2. Bench (evals and observability)
 
-Source: [Bench README](../packages/bench/README.md), [ADR 0004](adr/0004-bench-golden-set-and-gate.md). Judge results are **TBD** (no API key yet).
+Source: [Bench README](../packages/bench/README.md), [ADR 0004](adr/0004-bench-golden-set-and-gate.md). Judged run done (Gemini judge, one run); kappa still **TBD**.
 
 **Key numbers:** golden set v1 with 80 items (68 answerable, 12 unanswerable, 15 held out);
 run-to-run spread of retrieval metrics 0.000 over two full runs; CI gate run time about 2 s
@@ -187,7 +195,9 @@ weights or an API key.
 ### Q: Why should I trust an LLM judge?
 You shouldn't by default. I hand-label 25 answers and report Cohen's kappa between the
 judge and me. The judge scores claim by claim (is each claim supported by its cited
-source?), not one overall score, so when a number moves I can see why. Kappa: **TBD**.
+source?), not one overall score, so when a number moves I can see why. Kappa: **TBD** (25
+hand labels not done). The judge is `gemini-3.5-flash` grading `gemini-3.1-flash-lite`: same
+vendor, so some leniency is possible, which is exactly what kappa would show.
 
 ### Q: How is the golden set built?
 80 items: 20 runbook lookups, 20 postmortem facts, 16 symptom → cause, 12 multi-hop and 12
@@ -261,9 +271,13 @@ conventions make content capture opt-in, and runbook text plus alert text can be
 
 ### Q: Judge cost per full run, wall time, run-to-run spread?
 Retrieval: a full four-config run takes about 110 s on 4 CPU cores (almost all reranking),
-and the spread is zero. Judge cost, wall time and spread: **TBD**. The judge goes through
-the same `ModelClient` as everything else (logical name `judge`, Claude Opus 5.5 by
-default), and without an API key the command skips instead of failing CI.
+and the spread is zero. Judged run of 80 questions: about 160 calls, about 20 minutes at 10
+requests per minute when nothing blocks it, answers $0.0008 per query and judge tokens
+(142k in, 38k out) about $0.56 at list price; judged-metric spread is **TBD** (one run). The
+judge goes through the same `ModelClient` as everything else (logical name `judge`,
+`gemini-3.5-flash` by default now), and without an API key the command skips instead of
+failing CI. The free tier gave only 20 judge requests a day, so the run stopped at 17
+questions; the per-item checkpoint let it resume from question 18 after a top-up.
 
 ---
 

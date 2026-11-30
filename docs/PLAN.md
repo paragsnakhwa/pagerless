@@ -263,14 +263,15 @@ A week is done when its line is true, not when its code exists:
 - 2026-11-30: Sift is compared against a rules/regex parser baseline ("rules for known formats, Sift for the long tail").
 - 2026-11-28: corpus uses real, openly licensed runbooks instead of LLM-drafted ones (ADR 0002).
 - 2026-11-30: Bench golden set v1 (80 items, LLM-drafted, pending human review); CI gates on BM25 only; judge and answers via `AnthropicModelClient`, default `claude-opus-5-5` (ADR 0004).
+- 2026-11-30: first judged Copilot run (80 items; answers `gemini-3.1-flash-lite`, judge `gemini-3.5-flash`, served as `gemini-3.6-flash`). Free tier allows 20 judge requests a day, so the run was finished on prepaid credit. Abstention threshold moves from -2.0 to -4.0 (same 10/12 unanswerable stopped by the gate, none of 68 answerable lost; the model refuses all 12 by itself). Kappa still pending.
 - 2026-11-30: tracing pulled forward from week 4 for Copilot: Phoenix is the primary viewer, Jaeger the fallback, one OTel Collector in front, Grafana dashboard from span-derived metrics (ADR 0006). Sift, Triage, Gateway and approval spans attach as those parts land.
 
 ## Resume bullets
 
 Fill in with real numbers as each component ships.
 
-- Copilot (draft, retrieval only; answer quality pending an API key): Built a hybrid RAG service over 155 real runbooks and postmortems (BM25 + dense embeddings, rank fusion, cross-encoder rerank, cited answers or abstention); reranking raised MRR from 0.94 to 0.98 and nDCG@10 from 0.93 to 0.96 over keyword search on an 80-question golden set, and the abstention check refuses 10 of 12 out-of-scope questions while wrongly refusing 1 of 68.
-- Bench (draft; judge and kappa pending): Built an evaluation harness with an 80-item graded golden set, retrieval metrics with bootstrap confidence intervals, a claim-level LLM judge and a CI regression gate that runs in about 2 seconds with no model downloads and blocks a chunking change that cut recall@5 by 5 points.
+- Copilot (draft; Gemini answers, same-vendor judge): Built a hybrid RAG service over 155 real runbooks and postmortems (BM25 + dense embeddings, rank fusion, cross-encoder rerank, cited answers or abstention); reranking raised MRR from 0.94 to 0.98 and nDCG@10 from 0.93 to 0.96 over keyword search on an 80-question golden set, and on a judged run (answers `gemini-3.1-flash-lite`, judge `gemini-3.5-flash`) 98.5% of cited claims were supported, the service refused all 12 out-of-scope questions and wrongly refused 2 of 68, at $0.0008 per query.
+- Bench (draft; kappa pending): Built an evaluation harness with an 80-item graded golden set, retrieval metrics with bootstrap confidence intervals, a claim-level LLM judge and a CI regression gate that runs in about 2 seconds with no model downloads and blocks a chunking change that cut recall@5 by 5 points; the judged run of 80 questions makes about 160 model calls and costs about $0.56 of judge tokens at list price, and a quota stop resumes from a per-item checkpoint instead of restarting.
 - Triage: _TBD_
 - Sift: _TBD_
 - Gateway: _TBD_

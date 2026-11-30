@@ -87,7 +87,8 @@ What the numbers say:
   keywords win. Dense alone is weakest on symptom-style questions (0.73 recall@5), which is
   why it is never used alone.
 - **Abstention threshold:** on the reranker's top score, −2.0 refuses 10 of 12 unanswerable
-  questions and 1 of 68 answerable ones (the default in `AnswerConfig`). The two it misses
+  questions and 1 of 68 answerable ones. The default is now −4.0, which catches the same 10
+  and none of the answerable ones (see "Judged answers" below). The two it misses
   look close to real content: "CockroachDB unavailable ranges after losing a node" (top hit:
   the Postgres primary runbook, −0.79) and "root cause of the AWS us-east-1 outage" (−0.69).
   0.0 catches 12/12 but refuses 10% of answerable questions.
@@ -108,10 +109,49 @@ the drop limit is set by granularity: one item losing its only relevant doc cost
 drops BM25 recall@5 to 0.866 (−0.051), MRR to 0.882 (−0.056) and nDCG@10 to 0.872 (−0.053),
 and the gate fails.
 
-**Not measured yet (needs a model API key):** faithfulness, citation accuracy, correctness,
-answer-level abstention, $/query, judge cost per run, and judge–human kappa. `bench
-copilot-answers` runs the full loop; without `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` it prints `SKIPPED` and
-exits 0.
+### Judged answers
+
+One full run on all 80 items (2026-11-30): hybrid + rerank retrieval, answers by
+`gemini-3.1-flash-lite`, claim-level judge `gemini-3.5-flash` (Google served it as
+`gemini-3.6-flash`), rerank gate off so every question reached the model.
+
+| Metric | Value |
+|---|---|
+| Faithfulness (answered questions) | 0.985 |
+| Citation accuracy | 0.985 |
+| Correctness, mean of 1-5, 68 answerable | 4.18 |
+| Abstention on 12 unanswerable | 12/12 |
+| False abstention on 68 answerable | 2/68 (0.029) |
+| Answer $/query at list price | $0.0008 |
+| Answer p95 latency | 5.8 s |
+| Judge tokens for the run | 142k in, 38k out (about $0.56 at `gemini-3.5-flash` list price; the served model has no listed price, so Bench does not report a judge $ metric) |
+
+Correctness by category: postmortem_fact 4.65, runbook_lookup 4.50, symptom_to_cause 3.62,
+multi_hop 3.58. The two false abstentions: `sc-api-readonly` (the model said it could not
+answer) and `mh-matrix-maintenance` (every citation was dropped as not in the retrieved set).
+
+Abstention sweep, replayed from the same run with no new calls:
+
+| Rerank threshold | Unanswerable refused | Answerable wrongly refused | Correctness |
+|---|---|---|---|
+| off | 1.000 | 0.029 | 4.18 |
+| −4.0 (new default) | 1.000 | 0.029 | 4.18 |
+| −3.0 | 1.000 | 0.044 | 4.12 |
+| −2.0 (old default) | 1.000 | 0.044 | 4.12 |
+| −1.0 | 1.000 | 0.074 | 4.07 |
+| 0.0 | 1.000 | 0.118 | 3.90 |
+
+The model refuses all 12 unanswerable questions without any help, so the gate adds no
+answer-level safety on this set; it saves the model call for the 10 whose top score is below
+−4.0 and acts as a second line of defence if the model drifts. Any threshold from −6.0 to
+−4.0 gives the same result. The lowest top score among answerable questions is −3.28, so
+−4.0 has a thin margin, and 12 unanswerable questions is a small sample.
+
+**Caveats.** The judge and the answerer are both Gemini models, so same-vendor leniency is
+possible, and judge–human kappa is not measured yet (needs 25 hand labels). Faithfulness and
+citation accuracy are over answered questions only (66 of 80). One run, so no run-to-run spread
+for the judged metrics. Free tier allowed only 20 judge requests per day on the judge model, so
+this run was finished on prepaid credit.
 
 Hardware: cloud session, 4 vCPU Intel Xeon @ 2.10 GHz, no GPU. Building the index (embedding
 1,223 chunks) took 62 s; a full four-mode run takes about 110 s, almost all of it reranking.
@@ -163,7 +203,6 @@ regenerates `baselines/copilot-<mode>.json`, and the diff shows which items move
 ## Open items
 
 - Human review of the 80 items (provenance says `reviewed: false`); about 2 hours.
-- First judged run once a key is set, then hand-label 25 answers for judge–human kappa.
-- Recalibrate the −2.0 abstention threshold on answer-level results, not only retrieval.
+- Hand-label 25 answers for judge–human kappa, and repeat the judged run once to get its spread.
 - Grow toward harder, less keyword-friendly questions; BM25 at 0.917 suggests v1 is easy for
   lexical search.

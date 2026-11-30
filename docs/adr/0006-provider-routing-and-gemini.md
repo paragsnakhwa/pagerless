@@ -31,8 +31,12 @@ and swapping models is config, not code. Until now only `AnthropicModelClient` e
 
 ## Consequences
 
-- Free-tier quotas make a full 80-item run (80 answers + 80 judge calls) take about 16
-  minutes at 10 RPM, and a daily cap may split a run over two days.
+- Free-tier quotas were too small for the judge: `gemini-3.5-flash` (served as
+  `gemini-3.6-flash`) allowed 20 requests a day, so the first judged run stopped after 17 of
+  80 questions. Bench now appends each finished question to a checkpoint file and a rerun
+  resumes from it; the run was finished on prepaid credit. Served model names can differ
+  from the requested ones, so reports use the model id the API returned. The served judge
+  has no listed price, so Bench reports judge tokens, not a judge $ metric.
 - Free-tier prompts may be used by Google. Only the public corpus and golden set are sent.
 - Reported numbers name the model that produced them; Gemini and Claude numbers are not
   mixed in one row.
