@@ -30,6 +30,18 @@ ATTRIBUTION = "Wikimedia Foundation and Wikitech contributors"
 DEFAULT_USER_AGENT = "pagerless-corpus/0.1 (+https://www.mediawiki.org/wiki/API:Etiquette)"
 _TITLE_DATE_RE = re.compile(r"^Incidents/(\d{4})-?(\d{2})-?(\d{2})[ _-]*(.*)$")
 _STATUS_LINE_RE = re.compile(r"^\s*document status:.*$", re.IGNORECASE | re.MULTILINE)
+# The incident template leaves a lone "…" placeholder under some headings.
+_PLACEHOLDER_LINE_RE = re.compile(r"^[ \t]*(?:…|\.\.\.)[ \t]*$", re.MULTILINE)
+# Wiki links that survive TextExtracts: [[target]] or [[target|label]].
+_WIKILINK_RE = re.compile(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]")
+
+
+def clean_wiki_text(text: str) -> str:
+    """Drop template placeholders and unwrap leftover wiki links."""
+    text = _STATUS_LINE_RE.sub("", text)
+    text = _PLACEHOLDER_LINE_RE.sub("", text)
+    return _WIKILINK_RE.sub(lambda m: m.group(1), text)
+
 
 FetchJson = Callable[[dict[str, str]], dict[str, Any]]
 
@@ -89,8 +101,7 @@ def page_to_document(title: str, extract: str, revid: int, taken: set[str]) -> C
     yyyy, mm, dd, topic = m.groups()
     doc_id = postmortem_doc_id("wikimedia", topic, topic, yyyy, mm, taken)
     taken.add(doc_id)
-    body = _STATUS_LINE_RE.sub("", extract)
-    body = clean_markdown(wikitext_headings_to_markdown(body))
+    body = clean_markdown(wikitext_headings_to_markdown(clean_wiki_text(extract)))
     return CorpusDocument(
         doc_id=doc_id,
         title=title.removeprefix("Incidents/"),

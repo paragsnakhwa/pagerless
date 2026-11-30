@@ -16,12 +16,12 @@ Pinned runbooks and public postmortems that Copilot indexes and Bench evaluates 
 | [jupyterhub/mybinder.org-deploy](https://github.com/jupyterhub/mybinder.org-deploy) incident reports | postmortem | BSD-3-Clause | 23 | 234 |
 | [Rust blog](https://github.com/rust-lang/blog.rust-lang.org) incident posts | postmortem | MIT OR Apache-2.0 | 9 | 62 |
 | [Matrix.org blog](https://github.com/matrix-org/matrix.org) postmortems | postmortem | CC-BY-SA-4.0 | 5 | 96 |
-| [Wikitech incident reports](https://wikitech.wikimedia.org/wiki/Incident_status) | postmortem | CC-BY-SA-4.0 | 0 (pending) | |
-| **Total** | | | **55** | **535** |
+| [Wikitech incident reports](https://wikitech.wikimedia.org/wiki/Incident_status) | postmortem | CC-BY-SA-4.0 | 100 | 688 |
+| **Total** | | | **155** | **1223** |
 
-Chunk size, in approximate tokens (chars / 4): median 151, p5 68, p95 407, max 426.
+Chunk size, in approximate tokens (chars / 4): median 137, p5 65, p95 403, max 426.
 
-**Postmortems are below the 100+ target until the Wikimedia step runs.** Wikitech is blocked from the cloud sandbox, so `fetch-wikimedia` must run on a machine that can reach it. It adds the 100 newest reports from 2019 on that are at least 1,500 characters long. About 450 incident pages date from 2019 on, some of them redirects.
+The 100 Wikitech reports are the newest from 2019 onwards that are at least 1,500 characters long, so they span September 2022 to 2026. They were fetched on 2026-11-29 from a machine that can reach wikitech.wikimedia.org, because the host is blocked from the cloud sandbox. Each file records its page revision id.
 
 Runbooks cover Kubernetes (pods, nodes, volumes, CPU throttling, deployments, etcd, node disk), Postgres (long transactions, XID wraparound, unresponsive primary, Patroni), PgBouncer, Redis, Sidekiq, Gitaly, Elasticsearch disk and stuck Helm upgrades. Kafka and nginx, named in the original plan, have no good openly licensed runbooks in these sources.
 
@@ -71,6 +71,6 @@ Each chunk's `text` starts with `<title> > <section path>`, so it keeps its cont
 
 ## Licensing
 
-Each file keeps the license of its source, recorded in its front matter. Copying that text here with attribution is allowed by all five licenses. CC-BY-SA files (Matrix.org and, later, Wikitech) must stay under CC-BY-SA if anyone redistributes changed versions. These files are not covered by the repository's own license.
+Each file keeps the license of its source, recorded in its front matter. Copying that text here with attribution is allowed by all five licenses. CC-BY-SA files (Matrix.org and Wikitech) must stay under CC-BY-SA if anyone redistributes changed versions. These files are not covered by the repository's own license.
 
 Considered and left out: [danluu/post-mortems](https://github.com/danluu/post-mortems) (no license, usable as a list of links only); Cloudflare, GitHub and Google postmortems (all rights reserved); the Google SRE books (CC BY-NC-ND, which doesn't allow changes).

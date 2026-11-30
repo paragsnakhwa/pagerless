@@ -3,7 +3,7 @@ from typing import Any
 import pytest
 
 from pagerless_copilot.ingest.chunker import chunk_document
-from pagerless_copilot.ingest.wikimedia import fetch_incidents, page_to_document
+from pagerless_copilot.ingest.wikimedia import clean_wiki_text, fetch_incidents, page_to_document
 
 # Trimmed from https://wikitech.wikimedia.org/wiki/Incidents/2024-02-28_etcd-mirror
 # (CC BY-SA 4.0, Wikimedia Foundation and Wikitech contributors).
@@ -99,3 +99,10 @@ def test_fetch_avoids_ids_already_in_corpus() -> None:
     taken = {"pm-wikimedia-etcd-mirror-2024-02"}
     docs = list(fetch_incidents(wiki, min_chars=10, taken=taken, delay_s=0))
     assert docs[0].doc_id == "pm-wikimedia-etcd-mirror-2-2024-02"
+
+
+def test_clean_wiki_text_drops_placeholders_and_unwraps_links() -> None:
+    text = "== Summary ==\n…\n...\nRouter in [[eqsin]] and [[Netbox|the inventory]] failed. Wait..."
+    assert clean_wiki_text(text) == (
+        "== Summary ==\n\n\nRouter in eqsin and the inventory failed. Wait..."
+    )
