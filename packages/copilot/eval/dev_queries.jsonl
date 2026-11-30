@@ -1,0 +1,38 @@
+{"id": "dev-01", "query": "etcd lost quorum and the kubernetes API is read only, what do I check?", "relevant": ["runbook-etcd-insufficient-members"], "kind": "runbook"}
+{"id": "dev-02", "query": "containers are being throttled on CPU even though usage looks low", "relevant": ["runbook-kubernetes-cpu-throttling-high"], "kind": "runbook"}
+{"id": "dev-03", "query": "a pod keeps restarting over and over, how do I find out why", "relevant": ["runbook-kubernetes-pod-crashlooping"], "kind": "runbook"}
+{"id": "dev-04", "query": "worker node reports NotReady, what is the impact and mitigation", "relevant": ["runbook-kubernetes-node-not-ready"], "kind": "runbook"}
+{"id": "dev-05", "query": "deployment has fewer available replicas than desired for a long time", "relevant": ["runbook-kubernetes-deployment-replicas-mismatch"], "kind": "runbook"}
+{"id": "dev-06", "query": "persistent volume is almost full, how can I resize it or free space", "relevant": ["runbook-kubernetes-pv-filling-up"], "kind": "runbook"}
+{"id": "dev-07", "query": "host root disk will run out of space within hours", "relevant": ["runbook-node-filesystem-space-filling-up"], "kind": "runbook"}
+{"id": "dev-08", "query": "elasticsearch shards unassigned because data nodes hit the disk watermark", "relevant": ["runbook-elasticsearch-disk-saturation"], "kind": "runbook"}
+{"id": "dev-09", "query": "helm release stuck in pending-upgrade state, how to recover", "relevant": ["runbook-helm-upgrade-stuck"], "kind": "runbook"}
+{"id": "dev-10", "query": "postgres transaction ID wraparound is approaching, database may shut down", "relevant": ["runbook-postgres-xid-wraparound"], "kind": "runbook"}
+{"id": "dev-11", "query": "how do I find which client is holding a transaction open for hours behind pgbouncer", "relevant": ["runbook-postgres-long-running-transaction"], "kind": "runbook"}
+{"id": "dev-12", "query": "web and sidekiq processes are exhausting their database connection pool", "relevant": ["runbook-pgbouncer-saturation"], "kind": "runbook"}
+{"id": "dev-13", "query": "patroni replica is lagging behind the leader, how do I diagnose it", "relevant": ["runbook-patroni-unhealthy-node"], "kind": "runbook"}
+{"id": "dev-14", "query": "there is no postgres leader and the primary stopped responding, how do I recover without data loss", "relevant": ["runbook-postgres-primary-unresponsive"], "kind": "runbook"}
+{"id": "dev-15", "query": "sidekiq queue backlog is growing fast and filling redis memory", "relevant": ["runbook-sidekiq-runaway-backlog"], "kind": "runbook"}
+{"id": "dev-16", "query": "why can slow redis commands trigger a sentinel failover", "relevant": ["runbook-redis-sre-survival-guide"], "kind": "runbook"}
+{"id": "dev-17", "query": "git storage service process is down after a server reboot", "relevant": ["runbook-gitaly-down"], "kind": "runbook"}
+{"id": "dev-18", "query": "which incident was caused by a database primary failing during a disk capacity increase", "relevant": ["pm-matrix-database-failover-2025-10"], "kind": "postmortem"}
+{"id": "dev-19", "query": "rooms stopped working because of corrupted postgres data, how was it recovered", "relevant": ["pm-matrix-postgres-corruption-2025-07"], "kind": "postmortem"}
+{"id": "dev-20", "query": "attacker got into the infrastructure via a compromised CI server and SSH agent forwarding", "relevant": ["pm-matrix-infrastructure-breach-2019-05"], "kind": "postmortem"}
+{"id": "dev-21", "query": "an outage happened during an OS upgrade that was supposed to need no downtime", "relevant": ["pm-matrix-homeserver-outage-2024-04"], "kind": "postmortem"}
+{"id": "dev-22", "query": "all nodes running the ingress controller got cordoned during a kubernetes version upgrade", "relevant": ["pm-mybinder-ingress-cordoned-2019-04"], "kind": "postmortem"}
+{"id": "dev-23", "query": "users got 403 forbidden when launching after a deploy on a multi-node cluster", "relevant": ["pm-mybinder-hub-403-2017-09"], "kind": "postmortem"}
+{"id": "dev-24", "query": "pods were never shut down so the cluster filled up and new launches failed", "relevant": ["pm-mybinder-podsnips-aplenty-2018-07", "pm-mybinder-cluster-full-2017-10"], "kind": "postmortem"}
+{"id": "dev-25", "query": "a proxy node ran out of memory and creating temporary users failed", "relevant": ["pm-mybinder-oom-proxy-2017-11"], "kind": "postmortem"}
+{"id": "dev-26", "query": "GKE claimed the pod quota was exceeded when it was not", "relevant": ["pm-mybinder-pod-limit-2022-06"], "kind": "postmortem"}
+{"id": "dev-27", "query": "a sudden traffic spike from a popular social media post overwhelmed the service", "relevant": ["pm-mybinder-reddit-hug-2018-01", "pm-mybinder-jupyterlab-announcement-2018-02"], "kind": "postmortem"}
+{"id": "dev-28", "query": "website went down because the server ran out of disk space and builds failed", "relevant": ["pm-rust-docsrs-outage-2019-10", "pm-mybinder-no-space-left-2018-03"], "kind": "postmortem"}
+{"id": "dev-29", "query": "a deploy broke the download URL generation so every package download failed", "relevant": ["pm-rust-crates-io-2023-07"], "kind": "postmortem"}
+{"id": "dev-30", "query": "a DNS record stopped resolving during an infrastructure deployment and builds failed", "relevant": ["pm-rust-dns-outage-2023-02"], "kind": "postmortem"}
+{"id": "dev-31", "query": "session cookies were leaked into the error monitoring service", "relevant": ["pm-rust-crates-io-security-session-cookies-2025-04"], "kind": "postmortem"}
+{"id": "dev-32", "query": "typosquatted malicious packages were uploaded to the registry", "relevant": ["pm-rust-crates-io-malware-2023-09"], "kind": "postmortem"}
+{"id": "dev-33", "query": "how do I rotate the TLS certificate on our AWS application load balancer?", "relevant": [], "kind": "unanswerable"}
+{"id": "dev-34", "query": "kafka consumer group lag keeps growing on the payments topic", "relevant": [], "kind": "unanswerable"}
+{"id": "dev-35", "query": "what is the on-call escalation policy for the billing team?", "relevant": [], "kind": "unanswerable"}
+{"id": "dev-36", "query": "MongoDB replica set election takes too long after a primary step-down", "relevant": [], "kind": "unanswerable"}
+{"id": "dev-37", "query": "how do I tune the JVM garbage collector for a Cassandra node with long pauses?", "relevant": [], "kind": "unanswerable"}
+{"id": "dev-38", "query": "Cloudflare WAF is blocking legitimate API requests from our mobile app", "relevant": [], "kind": "unanswerable"}

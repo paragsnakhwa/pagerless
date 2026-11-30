@@ -41,7 +41,12 @@ addopts = "-m 'not slow' --import-mode=importlib"
 
 [tool.mypy]
 strict = true
-packages = ["pagerless_core"]
+packages = ["pagerless_core", "pagerless_copilot.retrieval", "pagerless_copilot.answer", "pagerless_copilot.evaluate"]
+
+[[tool.mypy.overrides]]
+# Third-party libraries without type information.
+module = ["bm25s", "bm25s.*", "Stemmer", "lancedb", "lancedb.*", "sentence_transformers", "sentence_transformers.*"]
+ignore_missing_imports = true
 
 [tool.ruff]
 line-length = 100

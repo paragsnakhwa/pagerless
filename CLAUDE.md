@@ -64,5 +64,7 @@ Hardware: M1 Mac, 8 GB RAM, no NVIDIA GPU. Cloud sessions can download from Hugg
 uv sync
 uv run pytest -m "not slow"
 uv run ruff check . && uv run ruff format --check . && uv run mypy
+uv sync --all-packages --all-extras                       # adds model deps (torch) for local runs
+uv run python -m pagerless_copilot build-index && uv run python -m pagerless_copilot eval
 docker compose -f deploy/docker-compose.yml up jaeger   # start only what you need
 ```
