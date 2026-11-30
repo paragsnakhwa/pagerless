@@ -19,7 +19,7 @@ Coding guidelines (think before coding, simplicity first, surgical changes, goal
 | `packages/sift` | LoRA fine-tune of a small open model: alert/log → strict `Incident` JSON; compared with constrained decoding and a frontier model |
 | `packages/gateway` | OpenAI-compatible FastAPI proxy: route table, fallback + circuit breaker, semantic cache, token-bucket limits, load tests |
 | `corpus/` | Pinned runbooks + postmortems with a content-hash manifest |
-| `deploy/` | Docker Compose (Jaeger, Redis; Prometheus/Grafana optional). Helm charts and kind config are a stretch after the MVP gate |
+| `deploy/` | Docker Compose (demo service, Prometheus, Alertmanager, Jaeger or Phoenix, Redis, Grafana; start only what you need). Helm charts and kind config are a stretch after the MVP gate |
 | `docs/` | PLAN.md, ADRs, write-ups |
 
 **Incident path (the demo):** alert → Sift → `Incident` → Triage investigates with MCP tools (one tool, `search_runbooks`, calls Copilot) → proposed diagnosis and actions → human approval → action simulated, never run against real infrastructure.

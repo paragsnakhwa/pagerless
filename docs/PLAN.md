@@ -38,7 +38,7 @@ flowchart TB
   GW --> MD
   subgraph BN["Bench: evals and observability"]
     B1["Golden set<br/>50 graded Qs"] --> B2["Runners<br/>each service"] --> B3["Metrics<br/>recall, nDCG"] --> B4["LLM judge<br/>kappa-checked"] --> B5["CI gate<br/>fails on a drop"]
-    B6["Telemetry: OTel spans from every service to Jaeger"]
+    B6["Telemetry: one OTel trace per incident, viewed in Jaeger or Phoenix; Grafana for latency and cost"]
   end
   subgraph K8S["Stretch: kind cluster with Helm"]
     K1["Copilot API"] ~~~ K2["Triage MCP server"] ~~~ K3["Gateway + HPA"] ~~~ K4["OTel collector"]
@@ -57,9 +57,42 @@ flowchart TB
 **Shared planes:**
 - **Gateway:** one OpenAI-compatible endpoint (`/v1/chat/completions`, `/v1/embeddings`, `/v1/rerank`). A route table maps logical names (`sift`, `triage-planner`, `copilot-answer`, `judge`) to backends, with a fallback chain.
 - **Bench:** runs golden sets against each service through the same Gateway and writes a results table and a CI verdict. Eval traffic and live traffic look identical.
-- **Telemetry:** OpenTelemetry spans with GenAI attributes (model, tokens, cost). One trace covers alert to approval.
+- **Telemetry:** OpenTelemetry spans with GenAI attributes (model, tokens, cost). One trace covers alert to approval (see "End-to-end tracing" below).
 
 **Build order:** Copilot and Bench (weeks 1–2), Triage on top of Copilot (weeks 2–3), thin Gateway and Sift data (week 3), Sift training, cache, load test and polish (week 4). Kubernetes as a stretch after the MVP gate. Until the Gateway exists, services use the `ModelClient` interface in `core`.
+
+## Live demo (week 3, part of Triage)
+
+The interview demo runs a real alert end to end, not a canned script. Kept light for 8 GB: three small containers plus Pagerless, with API models.
+
+1. **Demo service:** a small fake checkout API (FastAPI) exposing Prometheus metrics, with a Postgres-like connection pool it can exhaust.
+2. **Prometheus** scrapes it; **alert rules** fire on p95 latency, error rate and pool saturation.
+3. **Fault injection:** a script that injects latency, exhausts the DB pool, or ships a bad config (a "deploy" recorded for `list_recent_deploys`).
+4. **Alertmanager** sends a webhook to a Pagerless endpoint (`POST /alerts`).
+5. The endpoint runs **Sift** (alert to `Incident`), then the **Triage agent** with its tools and Copilot, then shows the **proposal and the approval prompt** on screen. Approved actions are simulated.
+6. **Replay mode:** `pagerless replay <alert.json>` posts a recorded Alertmanager payload, so the demo works even if the live stack misbehaves. Recorded alerts double as Bench scenarios.
+
+Live mode reads real Prometheus metrics for this one service; the deterministic simulator stays the backend Bench scores.
+
+## End-to-end tracing
+
+One OpenTelemetry trace per incident, so a single incident can be followed through every step.
+
+| Span | Attributes |
+|---|---|
+| `alert.webhook` (root) | alert name, fingerprint, incident id |
+| `sift.parse` | model, tokens, cost, valid JSON |
+| `triage.step` (one per agent step) | step number, decision, budget left |
+| `triage.tool.<name>` (one per tool call) | tool, arguments, result size |
+| `copilot.retrieve` / `copilot.rerank` / `copilot.answer` | top-k doc ids, scores, citations, abstained |
+| `gateway.request` (every model call) | logical model, backend chosen, cache hit, input/output tokens, cost, latency |
+| `triage.approval` | proposed action, approved or rejected, wait time |
+
+- Attributes follow the OTel GenAI semantic conventions (`gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`), plus `cost_usd`.
+- The incident id is propagated as trace context through the webhook, the MCP server and the Gateway, so spans from separate processes join one trace.
+- **Viewer:** Jaeger for the trace waterfall, or Arize Phoenix, which reads the same OTLP spans and shows prompts, tokens and cost per LLM call. Pick one in week 4 (ADR); both run in one container.
+- **Grafana:** one dashboard fed by Prometheus (already running for the demo): incidents, p50/p95 latency per stage, tokens and $ per incident, cache hit rate.
+- Bench runs emit the same spans, so eval traffic and live traffic look identical.
 
 ## Repo layout
 
@@ -73,7 +106,7 @@ pagerless/
     sift/        # data gen, training scripts, eval, adapter export
     gateway/     # FastAPI proxy, router, cache, limiter, load tests
   corpus/        # pinned runbooks + postmortems, manifest with content hashes
-  deploy/        # docker-compose (Jaeger, Redis; Prometheus/Grafana optional); helm/ and kind/ as a stretch
+  deploy/        # docker-compose (demo service, Prometheus, Alertmanager, Jaeger/Phoenix, Redis, Grafana); helm/ and kind/ as a stretch
   docs/          # PLAN.md, ADRs, write-ups
 ```
 
@@ -107,7 +140,7 @@ Answers one question on every change: did quality get worse, and what did it cos
 | Judge | Claim-level faithfulness, citation accuracy, 1–5 correctness, abstention. Frontier judge for reported numbers, local judge for per-PR CI | Reproducible; explains why a score moved |
 | Judge trust | Hand-label 25 answers, report Cohen's kappa | Few candidates validate their judge |
 | CI gate | Absolute floor + max drop vs a committed baseline; retrieval on every PR, judge on a label or nightly; thresholds at 2–3× run-to-run spread | Cost-aware |
-| Tracing | OTel GenAI conventions → Jaeger (Prometheus and Grafana only if time allows) | Open source, local, same spans for eval and live traffic |
+| Tracing | One OTel trace per incident, GenAI conventions → Jaeger or Phoenix; one Grafana dashboard for latency and cost (see End-to-end tracing) | Open source, local, same spans for eval and live traffic |
 | Extensions | Triage: 15 scenarios (30 as a stretch) scored on root cause and trajectory. Sift: field-level JSON scoring. Gateway: cache false-hit rate, routing quality | One harness, one format, one gate |
 
 **Results table:** judge–human kappa, judge cost per full run, wall time, run-to-run spread per metric, one real regression it blocked.
@@ -119,7 +152,7 @@ Given an `Incident`, the agent investigates with read-only tools, proposes a roo
 | Decision | Pick | Why |
 |---|---|---|
 | Tool server | MCP server (official Python SDK): `query_metrics`, `search_logs`, `list_recent_deploys`, `get_pod_status`, `search_runbooks` | Any MCP client (Claude Desktop, an IDE) can use the tools: a good demo |
-| Infra backend | Deterministic simulator fed by scenario files (metrics, logs, deploys, pod states) — this is what Bench scores. **Live mode** on kind is part of the post-Dec-24 Kubernetes stretch | Repeatable, known root causes |
+| Infra backend | Deterministic simulator fed by scenario files (metrics, logs, deploys, pod states) — this is what Bench scores. **Live demo mode** (week 3): real Prometheus metrics from the demo service, see Live demo. Kubernetes live mode is part of the stretch | Repeatable, known root causes; the live demo shows it works on a real alert |
 | Agent | **LangGraph** graph: plan → act → observe, step and token budgets, checkpoints, `interrupt()` for approval | Appears in AI-engineer postings; the graph stays small enough to explain every node |
 | Safety | Read-only allowlist enforced in the server (no write tools exist); action proposals as typed objects; approval in the CLI; approved actions only simulated | Guardrails in code, not prompts |
 | Untrusted input | Log/alert text wrapped and labeled as data; red-team set of logs with injected instructions | Logs are attacker-controllable |
@@ -200,10 +233,10 @@ A week is done when its line is true, not when its code exists:
 
 - **Week 1 (Nov 30):** monorepo, CI and `core` contracts merged; Dockerfiles as services appear; corpus pinned (15–20 runbooks, 100+ postmortems); BM25, dense, RRF and rerank; 50-item golden set; recall@5, MRR and nDCG@10 for all four retrieval configs.
 - **Week 2 (Dec 7):** cited answers with abstention; judge with kappa on 25 labels; CI gate blocking a deliberate regression; Copilot results table; Triage MCP server with 5 tools on the simulator. Resume bullet 1. **Start applying** (RAG + evals are demoable).
-- **Week 3 (Dec 14):** LangGraph Triage agent with budgets and approval; 15 scenarios + 10 injection cases scored by Bench; thin Gateway (routing, fallback, token rate limit) in front of Copilot and Triage; Sift dataset generated and hand-checked in the background. **MVP gate Dec 18.** Resume bullet 2.
-- **Week 4 (Dec 21):** one Sift LoRA run + rank ablation + constrained-decoding and frontier comparison; semantic cache with false-hit rate; half-day vLLM load test; Sift served through the Gateway into Triage; one OTel trace alert → approval; READMEs, write-ups, 3-minute demo.
+- **Week 3 (Dec 14):** LangGraph Triage agent with budgets and approval; 15 scenarios + 10 injection cases scored by Bench; thin Gateway (routing, fallback, token rate limit) in front of Copilot and Triage; **live demo** (demo service, Prometheus, Alertmanager webhook, fault injection, replay mode); Sift dataset generated and hand-checked in the background. **MVP gate Dec 18.** Resume bullet 2.
+- **Week 4 (Dec 21):** one Sift LoRA run + rank ablation + constrained-decoding and frontier comparison; semantic cache with false-hit rate; half-day vLLM load test; Sift served through the Gateway into Triage; one OTel trace per incident from webhook to approval, viewed in Jaeger or Phoenix, plus one Grafana dashboard; READMEs, write-ups, 3-minute demo.
 
-**Stretch:** Kubernetes layer (about 2 days, after the MVP gate if week 4 is on track, else after Dec 24); after Dec 24: multi-agent Triage comparison, 80 golden items, 30 scenarios, data-size curve, Grafana dashboards.
+**Stretch:** Kubernetes layer (about 2 days, after the MVP gate if week 4 is on track, else after Dec 24); after Dec 24: multi-agent Triage comparison, 80 golden items, 30 scenarios, data-size curve, more Grafana dashboards.
 
 **MVP cut:** if week 4 slips, ship 1 + 2 + 3 with the thin Gateway and full results tables by Dec 18; Sift and the load test follow.
 
@@ -216,6 +249,7 @@ A week is done when its line is true, not when its code exists:
 | 8 GB Mac runs out of memory | One heavy process at a time; heavy jobs in cloud sessions |
 | Golden set and judge calibration eat week 2 | 50 items, 25 labels; grow later |
 | Simulator grows into a fake cloud | Scenario files only; 5 tools, no more |
+| Live demo eats week 3 | One demo service, three faults, replay mode first; about 1.5 days |
 | Noisy Sift labels | Hand-check the held-out items; report label-error rate |
 | GPU/vLLM friction | Prepare scripts with llama.cpp first; rent the GPU only when ready |
 | Gold-plating | Not in scope: a web UI beyond a minimal page, real infra writes, cloud clusters, more than 5 tools (6 with the Kubernetes stretch). Kubernetes only after the MVP gate; multi-agent only after Dec 24 |
@@ -224,6 +258,7 @@ A week is done when its line is true, not when its code exists:
 
 - 2026-11-28: M1 8 GB, no NVIDIA GPU; Hugging Face allowed in cloud sessions; ~$40–90 spend OK; 4 weeks from Nov 30, working Christmas week; monorepo `paragsnakhwa/pagerless`; Kubernetes layer is a stretch after Dec 24.
 - 2026-11-29: Sift trains with a plain PyTorch loop; Kubernetes stretch moves up to after the MVP gate (about 2 days) with Helm, probes, HPA, a cluster load test and read-only kubectl tools in Triage.
+- 2026-11-30: live demo (demo service, Prometheus, Alertmanager webhook, fault injection, replay) added to week 3; one OTel trace per incident with Jaeger or Phoenix, and one Grafana dashboard, in week 4.
 - 2026-11-28: corpus uses real, openly licensed runbooks instead of LLM-drafted ones (ADR 0002).
 
 ## Resume bullets
