@@ -3,21 +3,36 @@
 uv run python -m pagerless_copilot build-index
 uv run python -m pagerless_copilot search "etcd lost quorum" --mode hybrid_rerank
 uv run python -m pagerless_copilot eval
+uv run python -m pagerless_copilot ask "etcd lost quorum, what now?"
+
+Set OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 to send each command's trace to the
+Compose collector (Phoenix for traces, Grafana for metrics).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import sys
 import time
 from pathlib import Path
 
+from pagerless_copilot.answer import StubAnswerClient, answer_question
 from pagerless_copilot.evaluate import abstention_at, evaluate, load_queries, markdown_table
 from pagerless_copilot.ingest import iter_chunks
 from pagerless_copilot.retrieval.embed import DEFAULT_EMBED_MODEL, SentenceTransformerEmbedder
 from pagerless_copilot.retrieval.pipeline import Retriever
 from pagerless_copilot.retrieval.rerank import DEFAULT_RERANK_MODEL, CrossEncoderReranker
 from pagerless_copilot.retrieval.types import Mode
+from pagerless_core import ModelClient
+from pagerless_core.anthropic_client import AnthropicModelClient, has_credentials
+from pagerless_core.tracing import (
+    TracedModelClient,
+    set_attributes,
+    setup_telemetry,
+    shutdown_telemetry,
+    span,
+)
 
 REPO = Path(__file__).resolve().parents[4]
 DEFAULT_CORPUS = REPO / "corpus"
@@ -62,6 +77,26 @@ def cmd_eval(args: argparse.Namespace) -> None:
         print(f"misses {r.mode.value}: {', '.join(r.misses) or '-'}")
 
 
+def cmd_ask(args: argparse.Namespace) -> None:
+    retriever = _load(args, with_reranker=True)
+    client: ModelClient
+    if has_credentials():
+        client = AnthropicModelClient()
+    else:
+        print("No ANTHROPIC_API_KEY: stub model (no model call, no cost).", file=sys.stderr)
+        client = StubAnswerClient()
+    with span("copilot.ask", attrs={"input.value": args.question}) as root:
+        result = retriever.retrieve(args.question, Mode.HYBRID_RERANK)
+        trace = answer_question(args.question, result, TracedModelClient(client))
+        set_attributes(root, {"output.value": trace.answer.answer})
+        trace_id = root.get_span_context().trace_id
+    print(trace.answer.answer)
+    if trace.abstain_reason:
+        print(f"(abstained: {trace.abstain_reason})")
+    if trace_id:
+        print(f"trace id: {trace_id:032x}")
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="pagerless_copilot")
     p.add_argument("--index", type=Path, default=DEFAULT_INDEX)
@@ -83,8 +118,16 @@ def main(argv: list[str] | None = None) -> None:
     e.add_argument("--queries", type=Path, default=DEFAULT_QUERIES)
     e.set_defaults(fn=cmd_eval)
 
+    a = sub.add_parser("ask", help="retrieve, answer with citations, print the trace id")
+    a.add_argument("question")
+    a.set_defaults(fn=cmd_ask)
+
     args = p.parse_args(argv)
-    args.fn(args)
+    setup_telemetry("copilot")
+    try:
+        args.fn(args)
+    finally:
+        shutdown_telemetry()
 
 
 if __name__ == "__main__":

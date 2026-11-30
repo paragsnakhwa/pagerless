@@ -24,6 +24,7 @@ from pagerless_bench.schema import (
     load_golden_set,
     read_manifest,
 )
+from pagerless_core.tracing import setup_telemetry, shutdown_telemetry
 
 REPO = Path(__file__).resolve().parents[4]
 BENCH = REPO / "packages" / "bench"
@@ -173,6 +174,7 @@ def _cmd_copilot_answers(args: argparse.Namespace) -> int:
     from pagerless_copilot.retrieval.pipeline import Retriever
     from pagerless_copilot.retrieval.rerank import CrossEncoderReranker
     from pagerless_core.anthropic_client import AnthropicModelClient
+    from pagerless_core.tracing import TracedModelClient
 
     items = _load_items(args)
     if items is None:
@@ -182,7 +184,7 @@ def _cmd_copilot_answers(args: argparse.Namespace) -> int:
     retriever = Retriever.load(
         Path(args.index), SentenceTransformerEmbedder(), CrossEncoderReranker()
     )
-    client = AnthropicModelClient()
+    client = TracedModelClient(AnthropicModelClient())
     report = run_answer_eval(
         items, retriever, client, ModelJudge(client), run_id=f"copilot-answers:{args.split}"
     )
@@ -243,7 +245,11 @@ def main(argv: list[str] | None = None) -> int:
     g.set_defaults(func=_cmd_gate)
 
     args = parser.parse_args(argv)
-    rc: int = args.func(args)
+    setup_telemetry("bench")  # no-op unless OTEL_EXPORTER_OTLP_ENDPOINT is set
+    try:
+        rc: int = args.func(args)
+    finally:
+        shutdown_telemetry()
     return rc
 
 

@@ -14,6 +14,7 @@ from pagerless_copilot.retrieval.fusion import DEFAULT_K, reciprocal_rank_fusion
 from pagerless_copilot.retrieval.rerank import Reranker, rerank
 from pagerless_copilot.retrieval.types import Mode, RetrievalResult, ScoredChunk
 from pagerless_core import Chunk
+from pagerless_core.tracing import Attrs, SpanKind, hits_attributes, set_attributes, span
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,26 +84,47 @@ class Retriever:
         timings: dict[str, float] = {}
         t_start = time.perf_counter()
 
-        def timed(stage: str, fn: Callable[[], list[ScoredChunk]]) -> list[ScoredChunk]:
-            t0 = time.perf_counter()
-            out = fn()
-            timings[stage] = (time.perf_counter() - t0) * 1000
+        def timed(
+            stage: str, kind: SpanKind, fn: Callable[[], list[ScoredChunk]]
+        ) -> list[ScoredChunk]:
+            with span(f"copilot.{stage}", kind) as s:
+                t0 = time.perf_counter()
+                out = fn()
+                timings[stage] = (time.perf_counter() - t0) * 1000
+                set_attributes(s, _hit_attrs(out[:k]))
             return out
 
+        R = SpanKind.RETRIEVER
         hits: list[ScoredChunk]
-        if mode is Mode.BM25:
-            hits = timed("bm25", lambda: self.bm25.search(query, n))[:k]
-        elif mode is Mode.DENSE:
-            hits = timed("dense", lambda: self.dense.search(query, n))[:k]
-        else:
-            lexical = timed("bm25", lambda: self.bm25.search(query, n))
-            semantic = timed("dense", lambda: self.dense.search(query, n))
-            fused = reciprocal_rank_fusion([lexical, semantic], k=self.config.rrf_k, limit=n)
-            if mode is Mode.HYBRID:
-                hits = fused[:k]
+        with span("copilot.retrieve", R, {"pagerless.mode": mode.value, "pagerless.k": k}) as root:
+            if mode is Mode.BM25:
+                hits = timed("bm25", R, lambda: self.bm25.search(query, n))[:k]
+            elif mode is Mode.DENSE:
+                hits = timed("dense", R, lambda: self.dense.search(query, n))[:k]
             else:
-                assert self.reranker is not None
-                reranker = self.reranker
-                hits = timed("rerank", lambda: rerank(reranker, query, fused, keep=k))
+                lexical = timed("bm25", R, lambda: self.bm25.search(query, n))
+                semantic = timed("dense", R, lambda: self.dense.search(query, n))
+                fused = timed(
+                    "fuse",
+                    SpanKind.CHAIN,
+                    lambda: reciprocal_rank_fusion(
+                        [lexical, semantic], k=self.config.rrf_k, limit=n
+                    ),
+                )
+                if mode is Mode.HYBRID:
+                    hits = fused[:k]
+                else:
+                    assert self.reranker is not None
+                    reranker = self.reranker
+                    hits = timed(
+                        "rerank", SpanKind.RERANKER, lambda: rerank(reranker, query, fused, keep=k)
+                    )
+            set_attributes(root, _hit_attrs(hits))
         timings["total"] = (time.perf_counter() - t_start) * 1000
         return RetrievalResult(query=query, mode=mode, hits=tuple(hits), timings_ms=timings)
+
+
+def _hit_attrs(hits: list[ScoredChunk]) -> Attrs:
+    return hits_attributes(
+        "pagerless.hits", [h.chunk.chunk_id for h in hits], [h.score for h in hits]
+    )

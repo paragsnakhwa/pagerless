@@ -19,7 +19,7 @@ Coding guidelines (think before coding, simplicity first, surgical changes, goal
 | `packages/sift` | LoRA fine-tune of a small open model: alert/log → strict `Incident` JSON; compared with constrained decoding and a frontier model |
 | `packages/gateway` | OpenAI-compatible FastAPI proxy: route table, fallback + circuit breaker, semantic cache, token-bucket limits, load tests |
 | `corpus/` | Pinned runbooks + postmortems with a content-hash manifest |
-| `deploy/` | Docker Compose (demo service, Prometheus, Alertmanager, Jaeger or Phoenix, Redis, Grafana; start only what you need). Helm charts and kind config are a stretch after the MVP gate |
+| `deploy/` | Docker Compose (demo service, Prometheus, Alertmanager, OTel Collector, Phoenix (Jaeger as fallback), Redis, Grafana; start only what you need). Helm charts and kind config are a stretch after the MVP gate |
 | `docs/` | PLAN.md, ADRs, write-ups |
 
 **Incident path (the demo):** alert → Sift → `Incident` → Triage investigates with MCP tools (one tool, `search_runbooks`, calls Copilot) → proposed diagnosis and actions → human approval → action simulated, never run against real infrastructure.
@@ -69,5 +69,6 @@ uv run python -m pagerless_copilot build-index && uv run python -m pagerless_cop
 uv run bench copilot-retrieval --modes bm25 --out-dir runs   # what CI gates on (no models)
 uv run bench copilot-retrieval --out-dir runs                # all four modes (needs the index)
 uv run bench copilot-answers --limit 10                      # judged answers; skips without ANTHROPIC_API_KEY
-docker compose -f deploy/docker-compose.yml up jaeger   # start only what you need
+docker compose -f deploy/docker-compose.yml up -d phoenix otel-collector   # traces; add prometheus grafana for the dashboard
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uv run python -m pagerless_copilot ask "..."   # one trace, id printed
 ```
