@@ -51,11 +51,11 @@ Detection was manual. No alert fired.
 The issue has been ongoing for several days without being noticed.
 
 ### Where did we get lucky?
-…
+
 OPTIONAL: (Use bullet points) for example: user's error report was exceptionally detailed, incident occurred when the most people were online to assist, etc
 
 ## Links to relevant documentation
-…
+
 Add links to information that someone responding to this alert should have (runbook, plus supporting docs). If that documentation does not exist, add an action item to create it.
 
 ## Actionables

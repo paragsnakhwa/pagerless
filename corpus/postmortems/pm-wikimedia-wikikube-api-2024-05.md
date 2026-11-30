@@ -92,7 +92,7 @@ The incident happened during EU morning hours, allowing a large percentage of th
 Getting rid of the CPU saturation during Mediawiki deploys doubled k8s deployment speed.  We went from ~7 minutes to ~3.5 minutes to do a full scap "sync" to k8s.
 
 ## Links to relevant documentation
-…
+
 Add links to information that someone responding to this alert should have (runbook, plus supporting docs). If that documentation does not exist, add an action item to create it.
 
 ## Actionables

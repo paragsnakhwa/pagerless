@@ -40,15 +40,15 @@ First Icinga started reporting via icinga-wm on IRC, a little later SRE on duty 
 OPTIONAL: General conclusions (bullet points or narrative)
 
 ### What went well?
-…
+
 OPTIONAL: (Use bullet points) for example: automated monitoring detected the incident, outage was root-caused quickly, etc
 
 ### What went poorly?
-…
+
 OPTIONAL: (Use bullet points) for example: documentation on the affected service was unhelpful, communication difficulties, etc
 
 ### Where did we get lucky?
-…
+
 OPTIONAL: (Use bullet points) for example: user's error report was exceptionally detailed, incident occurred when the most people were online to assist, etc
 
 ## Links to relevant documentation

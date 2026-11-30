@@ -11,7 +11,7 @@ published: '2023-05-05'
 ---
 
 ## Summary
-…
+
 The rdf-streaming-updater application in CODFW became unstable and stopped sending updates, resulting in stale data for users connecting through CODFW.
 
 ## Timeline

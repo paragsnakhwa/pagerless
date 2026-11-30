@@ -64,11 +64,11 @@ Only one section of parsercache was impacted
 We had a varied group of people available during the outage
 
 ## Links to relevant documentation
-…
+
 Add links to information that someone responding to this alert should have (runbook, plus supporting docs). If that documentation does not exist, add an action item to create it.
 
 ## Actionables
-…
+
 Create a list of action items that will help prevent this from happening again as much as possible. Link to or create a Phabricator task for every step.
 Add the #Sustainability (Incident Followup) and the #SRE-OnFire  Phabricator tag to these tasks.
 

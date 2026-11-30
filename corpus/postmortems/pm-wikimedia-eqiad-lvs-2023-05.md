@@ -11,7 +11,7 @@ published: '2023-05-25'
 ---
 
 ## Summary
-…
+
 During scap deploys one of the LVS servers in eqiad was taken down which resulted in multiple servers being depooled making eqiad unable so serve traffic.
 
 ## Timeline

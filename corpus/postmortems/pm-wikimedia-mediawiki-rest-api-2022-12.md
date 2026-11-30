@@ -68,7 +68,7 @@ RESTBase deploys are listed in SAL, eg https://sal.toolforge.org/log/D_drD4QBa_6
 Parsoid deployments are logged at Parsoid/Deployments
 What's missing is "the visual diff component is powered by RESTBase"; I don't think we maintain a complete list of all the downstream clients of RESTBase output
 Note that the incident was caused by a refactoring that is aiming to cut RESTbase out of the flow described above. In the future, visual diff should use the v1/revision/{id}/html endpoint in core. It could probably even start doing this right now.
-…
+
 Add links to information that someone responding to this alert should have (runbook, plus supporting docs). If that documentation does not exist, add an action item to create it.
 
 ## Actionables

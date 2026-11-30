@@ -11,7 +11,7 @@ published: '2022-12-21'
 ---
 
 ## Summary
-…
+
 A sudden spike in requests to shellbox-syntaxhighlight overloaded the service leading to slow response times and increased failures.
 The majority of requests where originating from jobrunners and api_appservers.
 

@@ -11,7 +11,7 @@ published: '2022-10-17'
 ---
 
 ## Summary
-…
+
 A wave of spam email to an info@ address was routed from mail servers to the VRT machine (otrs1001).
 Many Perl processes were spawned which used up all the RAM of the virtual machine. oom-killer killed clamav-daemon.
 Without clamav mail delivery stopped.

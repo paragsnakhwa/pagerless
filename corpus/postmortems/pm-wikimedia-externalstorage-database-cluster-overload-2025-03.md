@@ -125,7 +125,6 @@ The technical root cause of this incident is not the primary concern. What is mo
 There was little impact to external users
 
 ## Links to relevant documentation
-…
 
 ## Actionables
 Reduce the amount of messages sent through channel:Memcached during failures

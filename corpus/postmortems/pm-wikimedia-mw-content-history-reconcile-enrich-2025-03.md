@@ -11,7 +11,7 @@ published: '2025-03-01'
 ---
 
 ## Summary
-…
+
 Flink taskmanager OOM'd and hit the limit for number of restarts, failing the pipeline.
 
 ## Timeline

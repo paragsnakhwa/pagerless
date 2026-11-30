@@ -11,7 +11,6 @@ published: '2022-11-22'
 ---
 
 ## Summary
-…
 
 For at least 15 minutes, users of the Wikidata Query Service either could not connect or received extremely slow responses.
 

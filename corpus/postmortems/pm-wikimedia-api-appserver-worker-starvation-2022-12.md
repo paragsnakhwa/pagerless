@@ -11,7 +11,7 @@ published: '2022-12-09'
 ---
 
 ## Summary
-…
+
 Increased mediawiki logging  led to eventgate-analytics congestion, starving the api_appservers of idle workers. No user-facing impact.
 
 ## Timeline

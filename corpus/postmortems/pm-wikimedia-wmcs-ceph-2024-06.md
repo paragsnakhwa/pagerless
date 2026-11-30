@@ -52,7 +52,7 @@ Taavi's declaration of an incident and him being IC got lost in the IRC chatter 
 People with relevant knowledge were around and available quickly
 
 ## Links to relevant documentation
-…
+
 Add links to information that someone responding to this alert should have (runbook, plus supporting docs). If that documentation does not exist, add an action item to create it.
 
 ## Actionables

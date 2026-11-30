@@ -50,7 +50,7 @@ Stated differently, it's not just that this rarely-used deployment workflow was 
 The incident occurred while responders were on hand who were sufficiently familiar with the opensearch-dashboards service and how remove a problematic plugin.
 
 ## Links to relevant documentation
-…
+
 Add links to information that someone responding to this alert should have (runbook, plus supporting docs). If that documentation does not exist, add an action item to create it.
 
 ## Actionables

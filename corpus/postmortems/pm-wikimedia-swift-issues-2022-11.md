@@ -11,7 +11,6 @@ published: '2022-11-04'
 ---
 
 ## Summary
-…
 
 For 49 minutes the Swift/mediawiki file backend returned errors (how many? Which percentage?) for both reads and new uploads.
 

@@ -50,7 +50,6 @@ The root cause should have been visible CI (unfortunately not in the CI of the r
 Only 1% of traffic is routed to k8s currently, so there was only limited impact
 
 ## Links to relevant documentation
-…
 
 ## Actionables
 Because of the low traffic (relatively small amount of errors) it took some time to pin this to k8s- does that need some actionables, or will it resolve itself as k8s becomes the majority of requests?

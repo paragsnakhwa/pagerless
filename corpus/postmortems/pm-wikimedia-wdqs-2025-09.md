@@ -33,23 +33,23 @@ SRE received a page from LVS (no hosts nodes in WDQS pool), and escalated to Gui
 We don't know the root cause of the issue yet, but WDQS' Blazegraph backend is known to be unstable and crash occasionally. This was an extreme case where it appears all servers crashed (deadlocked) simultaneously.
 
 ### What went well?
-…
+
 OPTIONAL: (Use bullet points) for example: automated monitoring detected the incident, outage was root-caused quickly, etc
 
 ### What went poorly?
-…
+
 OPTIONAL: (Use bullet points) for example: documentation on the affected service was unhelpful, communication difficulties, etc
 
 ### Where did we get lucky?
-…
+
 OPTIONAL: (Use bullet points) for example: user's error report was exceptionally detailed, incident occurred when the most people were online to assist, etc
 
 ## Links to relevant documentation
-…
+
 Add links to information that someone responding to this alert should have (runbook, plus supporting docs). If that documentation does not exist, add an action item to create it.
 
 ## Actionables
-…
+
 Create a list of action items that will help prevent this from happening again as much as possible. Link to or create a Phabricator task for every step.
 Add the #Sustainability (Incident Followup) and the #SRE-OnFire  Phabricator tag to these tasks.
 

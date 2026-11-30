@@ -146,15 +146,15 @@ TODO: If human only, an actionable should probably be to "add alerting".
 OPTIONAL: General conclusions (bullet points or narrative)
 
 ### What went well?
-…
+
 OPTIONAL: (Use bullet points) for example: automated monitoring detected the incident, outage was root-caused quickly, etc
 
 ### What went poorly?
-…
+
 OPTIONAL: (Use bullet points) for example: documentation on the affected service was unhelpful, communication difficulties, etc
 
 ### Where did we get lucky?
-…
+
 OPTIONAL: (Use bullet points) for example: user's error report was exceptionally detailed, incident occurred when the most people were online to assist, etc
 
 ## Links to relevant documentation
@@ -162,7 +162,7 @@ https://phabricator.wikimedia.org/T368098
 Traffic towards mwlog1002 during the incident, as measured at mwlog1002 (note: (1) interface is speed 1Gbps and (2) interpolated gaps suggest metric loss):
 
 ## Actionables
-…
+
 Create a list of action items that will help prevent this from happening again as much as possible. Link to or create a Phabricator task for every step.
 Add the #Sustainability (Incident Followup) and the #SRE-OnFire  Phabricator tag to these tasks.
 

@@ -56,6 +56,5 @@ Automated monitoring detected the esams outage. However, many humans were alread
 Michael Jackson effect
 
 ## Actionables
-…
 
 ## Scorecard

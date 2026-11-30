@@ -11,7 +11,7 @@ published: '2023-09-28'
 ---
 
 ## Summary
-…
+
 As part of T336044, @brouberol began copying Kafka partitions to new brokers.  Somehow, even with a throttle of 50MB/sec, this caused the mw-page-content-change Flink streaming enrichment job to fail producing messages to Kafka.
 The responders decided to shut down the streaming application until the partitions finished copying to the new brokers.  On Monday Oct 2 The streaming application was restarted. Messages were produced, but , @tchin, @joal and @ottomata noticed the backlog of messages was not decreasing.  They increased the parallelism to 4 replicas, and finally the backlog began to be processed.
 
@@ -56,7 +56,7 @@ team = data-engineering
 OPTIONAL: General conclusions (bullet points or narrative)
 
 ### What went well?
-…
+
 OPTIONAL: (Use bullet points) for example: automated monitoring detected the incident, outage was root-caused quickly, etc
 
 ### What went poorly?
@@ -64,11 +64,11 @@ Incident started suspiciously close to when T347521 was resolved. A small amount
 OPTIONAL: (Use bullet points) for example: documentation on the affected service was unhelpful, communication difficulties, etc
 
 ### Where did we get lucky?
-…
+
 OPTIONAL: (Use bullet points) for example: user's error report was exceptionally detailed, incident occurred when the most people were online to assist, etc
 
 ## Links to relevant documentation
-…
+
 Add links to information that someone responding to this alert should have (runbook, plus supporting docs). If that documentation does not exist, add an action item to create it.
 
 ## Actionables

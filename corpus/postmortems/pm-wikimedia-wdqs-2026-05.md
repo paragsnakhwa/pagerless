@@ -11,7 +11,7 @@ published: '2026-05-13'
 ---
 
 ## Summary
-…
+
 Aggressive scrapers started hitting WDQS on 2026-05-07 causing a decreased service availability that impacted SLO/WDQS (both Uptime (availability) percentage  as well as Excessive lag percentage).
 Over the whole period we identified two issues at play:
 
@@ -63,7 +63,6 @@ Incident response was prompt and responders have been highly engaged.
 We learn that some runbooks need update (ElevatedMaxLag)
 
 ### Where did we get lucky?
-…
 
 ## Links to relevant documentation
 SLO/WDQS

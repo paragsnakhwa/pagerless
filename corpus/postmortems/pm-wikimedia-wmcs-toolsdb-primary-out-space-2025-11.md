@@ -11,7 +11,6 @@ published: '2025-11-05'
 ---
 
 ## Summary
-…
 
 ## Timeline
 All times in UTC.

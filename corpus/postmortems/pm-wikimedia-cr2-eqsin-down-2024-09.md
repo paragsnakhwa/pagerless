@@ -15,7 +15,7 @@ A core router in eqsin went down due to hardware failure.
 Recovery was slowed down due to an additional unexpected event when the router loaded a very outdated config from the past.
 
 ## Timeline
-20:24 core router cr2-eqsin in [[eqsin]] goes down
+20:24 core router cr2-eqsin in eqsin goes down
 20:25-20:26 monitoring starts sending alerts about the device being down, OSPF status, failed ripe probes and others
 20:27-20:29 2 SREs start responding / getting to laptops
 20:30 eqsin was depooled
@@ -48,7 +48,7 @@ https://wikitech.wikimedia.org/wiki/Server_Admin_Log/Archive_85#2024-09-28
 20:27:05 <+icinga-wm> PROBLEM - IPv4 ping to eqsin on ripe-atlas-eqsin is CRITICAL: CRITICAL - failed 439 probes of 783 (alerts on 35) -
                 	https://atlas.ripe.net/measurements/11645085/#!map https://wikitech.wikimedia.org/wiki/Network_monitoring%23Atlas_alerts
                 	https://grafana.wikimedia.org/d/K1qm1j-Wz/ripe-atlas
-...
+
 20:29:53 <+icinga-wm> RECOVERY - Host cr2-eqsin.mgmt is UP: PING OK - Packet loss = 0%, RTA = 222.76 ms
 
 ## Conclusions
@@ -64,7 +64,7 @@ The router unexpectedly loaded an outdated rescue config which increased downtim
 netops reacted even though it was very late and after hours for them
 
 ## Links to relevant documentation
-…
+
 Add links to information that someone responding to this alert should have (runbook, plus supporting docs). If that documentation does not exist, add an action item to create it.
 
 ## Actionables

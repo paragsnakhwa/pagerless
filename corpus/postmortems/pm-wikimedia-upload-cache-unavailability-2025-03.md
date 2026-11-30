@@ -11,7 +11,6 @@ published: '2025-03-29'
 ---
 
 ## Summary
-…
 
 Swift was overloaded in eqiad because of excessive download of .tiff files
 Users accessing media from upload.wikimedia.org saw increased latency or error messages.

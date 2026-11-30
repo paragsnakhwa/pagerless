@@ -11,7 +11,6 @@ published: '2023-08-30'
 ---
 
 ## Summary
-…
 
 Log aggregation was failing on recently re-imaged Hadoop worker nodes. This was due to having the wrong value for the compression type to be used by the log aggregator service. This was spotted when some specific Airflow tasks were failing randomly when Airflow tried to fetch the aggregated logs. These were non-idempotent Airflow tasks (eg rm a tmp dir, or mv an previously created archive on HDFS). The Yarn applications were in a SUCCESS state, but the Airflow process failed to retrieve the logs and marked some of the task attempts as failed. This was fixed by correcting the compression type to gz from the erroneously submitted value of gzip.
 
@@ -62,19 +61,19 @@ We need to test config changes on the Hadoop test cluster first before merging.
 We need to remember to restart the services after a verified config change commit
 
 ### What went well?
-…
+
 OPTIONAL: (Use bullet points) for example: automated monitoring detected the incident, outage was root-caused quickly, etc
 
 ### What went poorly?
-…
+
 OPTIONAL: (Use bullet points) for example: documentation on the affected service was unhelpful, communication difficulties, etc
 
 ### Where did we get lucky?
-…
+
 OPTIONAL: (Use bullet points) for example: user's error report was exceptionally detailed, incident occurred when the most people were online to assist, etc
 
 ## Links to relevant documentation
-…
+
 Add links to information that someone responding to this alert should have (runbook, plus supporting docs). If that documentation does not exist, add an action item to create it.
 
 ## Actionables

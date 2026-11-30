@@ -54,7 +54,7 @@ Tests in the commit were not thorough enough - such a scenario should have been 
 If Jaime hadn't seen user complains on social media, how much time would have passed until incident response process was started?
 
 ## Links to relevant documentation
-…
+
 Add links to information that someone responding to this alert should have (runbook, plus supporting docs). If that documentation does not exist, add an action item to create it.
 
 ## Actionables
