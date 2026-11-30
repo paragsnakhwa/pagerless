@@ -8,6 +8,8 @@ provider model id. Swapping models is then a config change, not a code change.
 
 from __future__ import annotations
 
+import os
+from collections.abc import Mapping
 from enum import StrEnum
 from typing import Protocol, runtime_checkable
 
@@ -40,6 +42,22 @@ class Completion(BaseModel):
     latency_ms: float = Field(ge=0)
     cost_usd: float | None = Field(default=None, ge=0)
     cached: bool = False
+
+
+def resolve_route(logical: str, routes: Mapping[str, str]) -> str:
+    """Concrete model id for a logical name. ``PAGERLESS_MODEL_<NAME>`` overrides the table
+    (dashes in the logical name become underscores)."""
+    env = os.environ.get("PAGERLESS_MODEL_" + logical.upper().replace("-", "_"))
+    if env:
+        return env
+    try:
+        return routes[logical]
+    except KeyError:
+        raise KeyError(f"no route for logical model {logical!r}") from None
+
+
+class ModelRefusedError(RuntimeError):
+    """The model (and any fallback) declined the request, or a safety filter blocked it."""
 
 
 @runtime_checkable

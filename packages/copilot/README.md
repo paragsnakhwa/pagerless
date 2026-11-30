@@ -68,7 +68,7 @@ Earlier dev set (38 queries on 55 docs, PR #4), for reference: hybrid + rerank r
 0.969, MRR 0.923; BM25 0.922 / 0.905. `uv run python -m pagerless_copilot eval` still runs it.
 
 Not measured yet: faithfulness, citation accuracy, answer-level abstention rate and $/query.
-`bench copilot-answers` measures them once `ANTHROPIC_API_KEY` is set.
+`bench copilot-answers` measures them once `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` is set.
 
 Hardware: cloud session, 4 vCPU Intel Xeon @ 2.10 GHz, no GPU. Embedding the corpus took 62 s.
 Reproduce: `uv run python -m pagerless_copilot build-index && uv run bench copilot-retrieval`.

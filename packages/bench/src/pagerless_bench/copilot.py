@@ -157,6 +157,7 @@ def run_answer_eval(
             cited_doc_ids=[c.doc_id for c in trace.answer.citations],
         )
         verdict: JudgeVerdict = judge_answer(judge, item, gen)
+        judge_model = judge.completions[-1].model if judge.completions else None
         abstained = trace.answer.abstained
         if item.is_answerable:
             abstained_ans.append(abstained)
@@ -174,6 +175,10 @@ def run_answer_eval(
                 "answer": trace.answer.answer,
                 "abstained": abstained,
                 "abstain_reason": trace.abstain_reason,
+                "answerable": item.is_answerable,
+                "top_score": result.top_score,
+                "answer_model": trace.completion.model if trace.completion else None,
+                "judge_model": judge_model,
                 "faithfulness": verdict.faithfulness,
                 "citation_accuracy": verdict.citation_accuracy,
                 "correctness": verdict.correctness,
@@ -201,3 +206,48 @@ def run_answer_eval(
     if judge_cost is not None:
         metrics["judge_usd_total"] = judge_cost
     return RunReport(run_id, len(items), 0, metrics, per_item)
+
+
+@dataclass(frozen=True)
+class AnswerAbstentionPoint:
+    threshold: float | None
+    abstention_rate: float
+    """Unanswerable items that abstained (higher is better)."""
+    false_abstention_rate: float
+    """Answerable items that abstained (lower is better)."""
+    correctness: float
+    """Mean judge correctness on answerable items; an abstention there scores 1."""
+
+
+def answer_abstention_sweep(
+    report: RunReport, thresholds: Sequence[float | None]
+) -> list[AnswerAbstentionPoint]:
+    """Replay a run made with the rerank threshold off at other thresholds, without new calls.
+
+    With the threshold off every item reaches the model, so each item's outcome at any
+    threshold ``t`` is known: below ``t`` it abstains before the model call, otherwise it
+    keeps the abstention or answer it actually got (and that answer's judged correctness).
+    """
+    out = []
+    for t in thresholds:
+        unans: list[bool] = []
+        ans: list[bool] = []
+        correct: list[float] = []
+        for row in report.per_item:
+            top = row["top_score"]
+            gated = t is not None and (top is None or float(top) < t)  # type: ignore[arg-type]
+            abstained = gated or bool(row["abstained"])
+            if row["answerable"]:
+                ans.append(abstained)
+                correct.append(1.0 if gated else float(row["correctness"]))  # type: ignore[arg-type]
+            else:
+                unans.append(abstained)
+        out.append(
+            AnswerAbstentionPoint(
+                t,
+                statistics.fmean(unans) if unans else float("nan"),
+                statistics.fmean(ans) if ans else float("nan"),
+                statistics.fmean(correct) if correct else float("nan"),
+            )
+        )
+    return out
