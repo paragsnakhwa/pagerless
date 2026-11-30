@@ -7,10 +7,12 @@ occurrence wins, so all four modes are compared on the same candidate budget.
 
 from __future__ import annotations
 
+import json
 import statistics
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from pagerless_bench.judge import GeneratedAnswer, JudgeVerdict, RetrievedChunk, judge_answer
 from pagerless_bench.runner import RunReport, percentile
@@ -112,11 +114,22 @@ class ModelJudge:
         return c.text
 
 
-def _cost(completions: Sequence[Completion | None]) -> float | None:
-    costs = [c.cost_usd for c in completions if c is not None]
-    if any(x is None for x in costs):
+def _total(costs: Sequence[object]) -> float | None:
+    if any(c is None for c in costs):
         return None  # unknown price for some model: don't report a partial number
-    return sum(x for x in costs if x is not None)
+    return sum(float(c) for c in costs if isinstance(c, (int, float)))
+
+
+def _completion_cost(c: Completion | None) -> float | None:
+    return 0.0 if c is None else c.cost_usd
+
+
+def load_checkpoint(path: Path, run_id: str) -> dict[str, dict[str, object]]:
+    """Per-item rows already finished for this ``run_id`` (other runs' rows are ignored)."""
+    if not path.exists():
+        return {}
+    rows = (json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line)
+    return {str(r["id"]): r for r in rows if r.get("run_id") == run_id}
 
 
 def run_answer_eval(
@@ -127,64 +140,79 @@ def run_answer_eval(
     *,
     run_id: str,
     answer_config: AnswerConfig | None = None,
+    checkpoint: Path | None = None,
 ) -> RunReport:
     """Retrieve (hybrid + rerank), answer through ``copilot-answer``, grade with the judge.
 
     Metrics: faithfulness and citation accuracy over answered items, mean correctness
     (1-5) on answerable items, abstention rate on unanswerable items (higher is better),
     false abstention rate on answerable items, answer $/query and p95 latency, judge $.
-    """
-    per_item: list[dict[str, object]] = []
-    faith: list[float] = []
-    cite: list[float] = []
-    correct: list[float] = []
-    abstained_unans: list[bool] = []
-    abstained_ans: list[bool] = []
-    latencies: list[float] = []
-    answer_completions: list[Completion | None] = []
 
+    With ``checkpoint``, each finished item is appended there as one JSON line, and items
+    already in it for the same ``run_id`` are reused, so a run stopped by a daily quota
+    resumes where it stopped instead of paying for the finished items again.
+    """
+    done = load_checkpoint(checkpoint, run_id) if checkpoint else {}
+    per_item: list[dict[str, object]] = []
     for item in items:
+        if item.id in done:
+            per_item.append(done[item.id])
+            continue
         result = retriever.retrieve(item.question, Mode.HYBRID_RERANK)
         trace = answer_question(item.question, result, answer_client, answer_config)
-        answer_completions.append(trace.completion)
-        latencies.append(
-            result.timings_ms["total"] + (trace.completion.latency_ms if trace.completion else 0)
-        )
         gen = GeneratedAnswer(
             item_id=item.id,
             answer=trace.answer.answer,
             contexts=[RetrievedChunk(h.chunk.doc_id, h.chunk.text) for h in result.hits],
             cited_doc_ids=[c.doc_id for c in trace.answer.citations],
         )
+        n_judged = len(judge.completions)
         verdict: JudgeVerdict = judge_answer(judge, item, gen)
-        judge_model = judge.completions[-1].model if judge.completions else None
-        abstained = trace.answer.abstained
-        if item.is_answerable:
-            abstained_ans.append(abstained)
-            correct.append(float(verdict.correctness))
-        else:
-            abstained_unans.append(abstained)
-        if not abstained:
-            faith.append(verdict.faithfulness)
-            if verdict.citation_accuracy is not None:
-                cite.append(verdict.citation_accuracy)
-        per_item.append(
-            {
-                "id": item.id,
-                "category": item.category.value,
-                "answer": trace.answer.answer,
-                "abstained": abstained,
-                "abstain_reason": trace.abstain_reason,
-                "answerable": item.is_answerable,
-                "top_score": result.top_score,
-                "answer_model": trace.completion.model if trace.completion else None,
-                "judge_model": judge_model,
-                "faithfulness": verdict.faithfulness,
-                "citation_accuracy": verdict.citation_accuracy,
-                "correctness": verdict.correctness,
-                "rationale": verdict.rationale,
-            }
-        )
+        judge_calls = judge.completions[n_judged:]
+        row: dict[str, object] = {
+            "run_id": run_id,
+            "id": item.id,
+            "category": item.category.value,
+            "answer": trace.answer.answer,
+            "abstained": trace.answer.abstained,
+            "abstain_reason": trace.abstain_reason,
+            "answerable": item.is_answerable,
+            "top_score": result.top_score,
+            "answer_model": trace.completion.model if trace.completion else None,
+            "judge_model": judge_calls[-1].model if judge_calls else None,
+            "faithfulness": verdict.faithfulness,
+            "citation_accuracy": verdict.citation_accuracy,
+            "correctness": verdict.correctness,
+            "rationale": verdict.rationale,
+            "latency_ms": result.timings_ms["total"]
+            + (trace.completion.latency_ms if trace.completion else 0),
+            "answer_cost_usd": _completion_cost(trace.completion),
+            "judge_cost_usd": _total([c.cost_usd for c in judge_calls]),
+            "answer_tokens": [trace.completion.input_tokens, trace.completion.output_tokens]
+            if trace.completion
+            else [0, 0],
+            "judge_tokens": [
+                sum(c.input_tokens for c in judge_calls),
+                sum(c.output_tokens for c in judge_calls),
+            ],
+        }
+        per_item.append(row)
+        if checkpoint:
+            checkpoint.parent.mkdir(parents=True, exist_ok=True)
+            with checkpoint.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(row, sort_keys=True) + "\n")
+    return RunReport(run_id, len(items), 0, answer_metrics(per_item), per_item)
+
+
+def answer_metrics(rows: Sequence[Mapping[str, object]]) -> dict[str, float]:
+    """Aggregate per-item answer rows (see ``run_answer_eval``) into run metrics."""
+    answered = [r for r in rows if not r["abstained"]]
+    faith = [float(r["faithfulness"]) for r in answered]  # type: ignore[arg-type]
+    cite = [float(r["citation_accuracy"]) for r in answered if r["citation_accuracy"] is not None]  # type: ignore[arg-type]
+    correct = [float(r["correctness"]) for r in rows if r["answerable"]]  # type: ignore[arg-type]
+    abst_unans = [bool(r["abstained"]) for r in rows if not r["answerable"]]
+    abst_ans = [bool(r["abstained"]) for r in rows if r["answerable"]]
+    latencies = [float(r["latency_ms"]) for r in rows]  # type: ignore[arg-type]
 
     metrics: dict[str, float] = {}
     if faith:
@@ -193,19 +221,19 @@ def run_answer_eval(
         metrics["citation_accuracy"] = statistics.fmean(cite)
     if correct:
         metrics["correctness"] = statistics.fmean(correct)
-    if abstained_unans:
-        metrics["abstention_rate"] = statistics.fmean(abstained_unans)
-    if abstained_ans:
-        metrics["false_abstention_rate"] = statistics.fmean(abstained_ans)
+    if abst_unans:
+        metrics["abstention_rate"] = statistics.fmean(abst_unans)
+    if abst_ans:
+        metrics["false_abstention_rate"] = statistics.fmean(abst_ans)
     if latencies:
         metrics["answer_latency_p95_ms"] = percentile(latencies, 95)
-    answer_cost = _cost(answer_completions)
-    if answer_cost is not None and items:
-        metrics["usd_per_query"] = answer_cost / len(items)
-    judge_cost = _cost(judge.completions)
-    if judge_cost is not None:
+    answer_cost = _total([r["answer_cost_usd"] for r in rows])
+    if answer_cost is not None and rows:
+        metrics["usd_per_query"] = answer_cost / len(rows)
+    judge_cost = _total([r["judge_cost_usd"] for r in rows])
+    if judge_cost is not None and rows:
         metrics["judge_usd_total"] = judge_cost
-    return RunReport(run_id, len(items), 0, metrics, per_item)
+    return metrics
 
 
 @dataclass(frozen=True)

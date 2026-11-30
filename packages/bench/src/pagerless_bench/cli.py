@@ -164,6 +164,7 @@ def _cmd_copilot_retrieval(args: argparse.Namespace) -> int:
 
 
 def _cmd_copilot_answers(args: argparse.Namespace) -> int:
+    from pagerless_core.gemini_client import QuotaExhaustedError
     from pagerless_core.routing import default_client, missing_credentials
 
     client = default_client()
@@ -195,15 +196,21 @@ def _cmd_copilot_answers(args: argparse.Namespace) -> int:
         f"copilot-answers:{args.split} answer={routes['copilot-answer']} "
         f"judge={routes['judge']} min_rerank_score={threshold}"
     )
-    print(f"{run_id}: {len(items)} items")
-    report = run_answer_eval(
-        items,
-        retriever,
-        client,
-        ModelJudge(client),
-        run_id=run_id,
-        answer_config=AnswerConfig(min_rerank_score=threshold),
-    )
+    checkpoint = Path(args.out).with_suffix(".items.jsonl")
+    print(f"{run_id}: {len(items)} items (checkpoint {checkpoint})")
+    try:
+        report = run_answer_eval(
+            items,
+            retriever,
+            client,
+            ModelJudge(client),
+            run_id=run_id,
+            answer_config=AnswerConfig(min_rerank_score=threshold),
+            checkpoint=checkpoint,
+        )
+    except QuotaExhaustedError as e:
+        print(f"Stopped: {e}\nRerun the same command to resume from {checkpoint}.", file=sys.stderr)
+        return 2
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     report.write(Path(args.out))
     _emit(f"### Copilot answers: {len(items)} items, {run_id}")
