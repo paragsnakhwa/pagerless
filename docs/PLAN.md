@@ -260,13 +260,14 @@ A week is done when its line is true, not when its code exists:
 - 2026-11-29: Sift trains with a plain PyTorch loop; Kubernetes stretch moves up to after the MVP gate (about 2 days) with Helm, probes, HPA, a cluster load test and read-only kubectl tools in Triage.
 - 2026-11-30: live demo (demo service, Prometheus, Alertmanager webhook, fault injection, replay) added to week 3; one OTel trace per incident with Jaeger or Phoenix, and one Grafana dashboard, in week 4.
 - 2026-11-28: corpus uses real, openly licensed runbooks instead of LLM-drafted ones (ADR 0002).
+- 2026-11-30: Bench golden set v1 (80 items, LLM-drafted, pending human review); CI gates on BM25 only; judge and answers via `AnthropicModelClient`, default `claude-opus-5-5` (ADR 0004).
 
 ## Resume bullets
 
 Fill in with real numbers as each component ships.
 
-- Copilot: _TBD_
-- Bench: _TBD_
+- Copilot (draft, retrieval only; answer quality pending an API key): Built a hybrid RAG service over 155 real runbooks and postmortems (BM25 + dense embeddings, rank fusion, cross-encoder rerank, cited answers or abstention); reranking raised MRR from 0.94 to 0.98 and nDCG@10 from 0.93 to 0.96 over keyword search on an 80-question golden set, and the abstention check refuses 10 of 12 out-of-scope questions while wrongly refusing 1 of 68.
+- Bench (draft; judge and kappa pending): Built an evaluation harness with an 80-item graded golden set, retrieval metrics with bootstrap confidence intervals, a claim-level LLM judge and a CI regression gate that runs in about 2 seconds with no model downloads and blocks a chunking change that cut recall@5 by 5 points.
 - Triage: _TBD_
 - Sift: _TBD_
 - Gateway: _TBD_

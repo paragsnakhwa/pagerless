@@ -18,3 +18,26 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy
       - run: uv run pytest -q
+
+  # Bench retrieval gate: BM25 over the pinned corpus on golden set v1, compared with the
+  # committed baseline. No model downloads; takes seconds. Dense, rerank and the LLM judge
+  # need model weights or an API key and run in cloud sessions (see packages/bench/README.md).
+  bench-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - run: uv run bench validate --corpus-manifest corpus/manifest.txt
+      - run: uv run bench copilot-retrieval --modes bm25 --out-dir runs --verbose
+      - run: >-
+          uv run bench gate --run runs/copilot-bm25.json
+          --baseline packages/bench/baselines/copilot-bm25.json
+          --config packages/bench/configs/copilot-retrieval.yaml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-runs
+          path: runs/

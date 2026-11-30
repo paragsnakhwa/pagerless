@@ -1,0 +1,203 @@
+"""Bench runners for Copilot: retrieval metrics per mode, and judged answers.
+
+Copilot ranks chunks; Bench scores documents. The adapter asks Copilot for ``depth``
+chunks (the same depth the reranker sees) and collapses them to doc ids, first
+occurrence wins, so all four modes are compared on the same candidate budget.
+"""
+
+from __future__ import annotations
+
+import statistics
+from collections import defaultdict
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+
+from pagerless_bench.judge import GeneratedAnswer, JudgeVerdict, RetrievedChunk, judge_answer
+from pagerless_bench.runner import RunReport, percentile
+from pagerless_bench.schema import GoldenItem
+from pagerless_copilot.answer import AnswerConfig, answer_question
+from pagerless_copilot.retrieval.pipeline import Retriever
+from pagerless_copilot.retrieval.types import Mode, ScoredChunk
+from pagerless_core import ChatMessage, Completion, ModelClient, Role
+
+DEPTH = 30
+"""Chunks requested per query; matches Copilot's candidate count."""
+
+Search = Callable[[str, int], Sequence[ScoredChunk]]
+
+
+class CopilotDocRetriever:
+    """Bench ``Retriever`` over a Copilot chunk search. Records each query's top score."""
+
+    def __init__(self, search: Search, depth: int = DEPTH) -> None:
+        self._search = search
+        self.depth = depth
+        self.top_scores: dict[str, float] = {}
+
+    def retrieve(self, query: str, k: int) -> list[str]:
+        hits = self._search(query, max(self.depth, k))
+        self.top_scores[query] = hits[0].score if hits else float("-inf")
+        return list(dict.fromkeys(h.chunk.doc_id for h in hits))[:k]
+
+
+def for_mode(retriever: Retriever, mode: Mode, depth: int = DEPTH) -> CopilotDocRetriever:
+    return CopilotDocRetriever(lambda q, n: retriever.retrieve(q, mode, k=n).hits, depth)
+
+
+def breakdown(
+    report: RunReport, items: Sequence[GoldenItem], by: Callable[[GoldenItem], str]
+) -> dict[str, dict[str, float]]:
+    """Mean recall@5, MRR and nDCG@10 per group (category, split) from a run's per-item rows."""
+    group = {it.id: by(it) for it in items}
+    rows: dict[str, list[Mapping[str, object]]] = defaultdict(list)
+    for row in report.per_item:
+        rows[group[str(row["id"])]].append(row)
+    out: dict[str, dict[str, float]] = {}
+    for g, rs in sorted(rows.items()):
+        out[g] = {"n": float(len(rs))}
+        for key in ("recall@5", "rr", "ndcg@10"):
+            out[g][key] = statistics.fmean(float(r[key]) for r in rs)  # type: ignore[arg-type]
+    return out
+
+
+@dataclass(frozen=True)
+class AbstentionPoint:
+    threshold: float
+    unanswerable_caught: float
+    answerable_lost: float
+
+
+def abstention_sweep(
+    adapter: CopilotDocRetriever, items: Sequence[GoldenItem], thresholds: Sequence[float]
+) -> list[AbstentionPoint]:
+    """How a top-score threshold trades caught unanswerables against refused answerables.
+
+    Answerable scores were recorded during the retrieval run; unanswerable items are
+    retrieved here (the retrieval runner skips them).
+    """
+    for it in items:
+        if it.question not in adapter.top_scores:
+            adapter.retrieve(it.question, 1)
+    ans = [adapter.top_scores[it.question] for it in items if it.is_answerable]
+    unans = [adapter.top_scores[it.question] for it in items if not it.is_answerable]
+    return [
+        AbstentionPoint(
+            t,
+            sum(s < t for s in unans) / len(unans) if unans else float("nan"),
+            sum(s < t for s in ans) / len(ans) if ans else float("nan"),
+        )
+        for t in thresholds
+    ]
+
+
+# --- Judged answers (needs a model API key) ---------------------------------------------
+
+
+class ModelJudge:
+    """``JudgeClient`` over a ``ModelClient``; keeps completions so judge cost is reported."""
+
+    def __init__(self, client: ModelClient, model: str = "judge", max_tokens: int = 4096) -> None:
+        self._client = client
+        self._model = model
+        self._max_tokens = max_tokens
+        self.completions: list[Completion] = []
+
+    def complete(self, prompt: str) -> str:
+        c = self._client.complete(
+            [ChatMessage(role=Role.USER, content=prompt)],
+            model=self._model,
+            max_tokens=self._max_tokens,
+        )
+        self.completions.append(c)
+        return c.text
+
+
+def _cost(completions: Sequence[Completion | None]) -> float | None:
+    costs = [c.cost_usd for c in completions if c is not None]
+    if any(x is None for x in costs):
+        return None  # unknown price for some model: don't report a partial number
+    return sum(x for x in costs if x is not None)
+
+
+def run_answer_eval(
+    items: Sequence[GoldenItem],
+    retriever: Retriever,
+    answer_client: ModelClient,
+    judge: ModelJudge,
+    *,
+    run_id: str,
+    answer_config: AnswerConfig | None = None,
+) -> RunReport:
+    """Retrieve (hybrid + rerank), answer through ``copilot-answer``, grade with the judge.
+
+    Metrics: faithfulness and citation accuracy over answered items, mean correctness
+    (1-5) on answerable items, abstention rate on unanswerable items (higher is better),
+    false abstention rate on answerable items, answer $/query and p95 latency, judge $.
+    """
+    per_item: list[dict[str, object]] = []
+    faith: list[float] = []
+    cite: list[float] = []
+    correct: list[float] = []
+    abstained_unans: list[bool] = []
+    abstained_ans: list[bool] = []
+    latencies: list[float] = []
+    answer_completions: list[Completion | None] = []
+
+    for item in items:
+        result = retriever.retrieve(item.question, Mode.HYBRID_RERANK)
+        trace = answer_question(item.question, result, answer_client, answer_config)
+        answer_completions.append(trace.completion)
+        latencies.append(
+            result.timings_ms["total"] + (trace.completion.latency_ms if trace.completion else 0)
+        )
+        gen = GeneratedAnswer(
+            item_id=item.id,
+            answer=trace.answer.answer,
+            contexts=[RetrievedChunk(h.chunk.doc_id, h.chunk.text) for h in result.hits],
+            cited_doc_ids=[c.doc_id for c in trace.answer.citations],
+        )
+        verdict: JudgeVerdict = judge_answer(judge, item, gen)
+        abstained = trace.answer.abstained
+        if item.is_answerable:
+            abstained_ans.append(abstained)
+            correct.append(float(verdict.correctness))
+        else:
+            abstained_unans.append(abstained)
+        if not abstained:
+            faith.append(verdict.faithfulness)
+            if verdict.citation_accuracy is not None:
+                cite.append(verdict.citation_accuracy)
+        per_item.append(
+            {
+                "id": item.id,
+                "category": item.category.value,
+                "answer": trace.answer.answer,
+                "abstained": abstained,
+                "abstain_reason": trace.abstain_reason,
+                "faithfulness": verdict.faithfulness,
+                "citation_accuracy": verdict.citation_accuracy,
+                "correctness": verdict.correctness,
+                "rationale": verdict.rationale,
+            }
+        )
+
+    metrics: dict[str, float] = {}
+    if faith:
+        metrics["faithfulness"] = statistics.fmean(faith)
+    if cite:
+        metrics["citation_accuracy"] = statistics.fmean(cite)
+    if correct:
+        metrics["correctness"] = statistics.fmean(correct)
+    if abstained_unans:
+        metrics["abstention_rate"] = statistics.fmean(abstained_unans)
+    if abstained_ans:
+        metrics["false_abstention_rate"] = statistics.fmean(abstained_ans)
+    if latencies:
+        metrics["answer_latency_p95_ms"] = percentile(latencies, 95)
+    answer_cost = _cost(answer_completions)
+    if answer_cost is not None and items:
+        metrics["usd_per_query"] = answer_cost / len(items)
+    judge_cost = _cost(judge.completions)
+    if judge_cost is not None:
+        metrics["judge_usd_total"] = judge_cost
+    return RunReport(run_id, len(items), 0, metrics, per_item)

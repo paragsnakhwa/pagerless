@@ -66,5 +66,8 @@ uv run pytest -m "not slow"
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 uv sync --all-packages --all-extras                       # adds model deps (torch) for local runs
 uv run python -m pagerless_copilot build-index && uv run python -m pagerless_copilot eval
+uv run bench copilot-retrieval --modes bm25 --out-dir runs   # what CI gates on (no models)
+uv run bench copilot-retrieval --out-dir runs                # all four modes (needs the index)
+uv run bench copilot-answers --limit 10                      # judged answers; skips without ANTHROPIC_API_KEY
 docker compose -f deploy/docker-compose.yml up jaeger   # start only what you need
 ```

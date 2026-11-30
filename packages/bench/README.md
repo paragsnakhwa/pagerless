@@ -1,10 +1,156 @@
 # pagerless-bench
 
-Eval harness: golden sets, retrieval metrics, LLM judge, CI gates.
+Eval harness for Pagerless. It answers one question on every change: did quality get worse,
+and what did it cost? Today it scores Copilot (retrieval on every PR, judged answers when an
+API key is configured); Triage, Sift and Gateway runners plug into the same schema, gate and
+report format later.
 
-Status: not started. Design: [docs/PLAN.md](../../docs/PLAN.md).
+Design and open questions: [DESIGN.md](DESIGN.md). Decision record: [ADR 0004](../../docs/adr/0004-bench-golden-set-and-gate.md).
+
+## How it works
+
+```
+golden set v1 (80 items) ──► runner ──► Copilot retrieval (bm25 | dense | hybrid | hybrid_rerank)
+        │                       │            chunks → doc ids (first occurrence), depth 30
+        │                       ▼
+        │                 metrics: recall@k, MRR, nDCG@k (graded), hit@k, latency
+        │                       ▼
+        │                 run JSON ──► gate (floor + max drop vs committed baseline) ──► CI
+        │
+        └──► answers: retrieve → Copilot answer ("copilot-answer") → claim-level judge ("judge")
+                      faithfulness, citation accuracy, correctness, abstention, $/query
+```
+
+| Module | What it does |
+|---|---|
+| `schema.py` | `GoldenItem` (graded sources, category, dev/test split, provenance), loader that reports every problem at once and checks doc ids against the corpus manifest |
+| `metrics.py` | recall / precision / hit rate @k, MRR, nDCG@k with exponential gain |
+| `runner.py` | Retrieval eval loop over a `Retriever` protocol, tracing seam (`Tracer`), `RunReport` JSON |
+| `copilot.py` | Copilot adapter, per-category and per-split breakdowns, abstention-threshold sweep, judged-answer runner |
+| `judge.py` | Claim-level judge prompt, verdict parsing with one retry, faithfulness / citation scores |
+| `gate.py` | Floor and max-drop rules, lower-is-better for latency and cost, markdown report |
+| `cli.py` | `bench validate`, `bench copilot-retrieval`, `bench copilot-answers`, `bench gate` |
+
+## Golden set v1
+
+`data/golden/v1.jsonl`, written against the 155-doc corpus (`corpus/manifest.txt`).
+
+| Category | Items | What it tests |
+|---|---:|---|
+| runbook_lookup | 20 | "How do I…" questions answered by one runbook |
+| postmortem_fact | 20 | Facts from one postmortem |
+| symptom_to_cause | 16 | Alert text or symptoms in, past causes and runbooks out |
+| multi_hop | 12 | Needs 2+ documents (for example, two incidents with a shared cause) |
+| unanswerable | 12 | Near-miss topics the corpus doesn't cover (RabbitMQ, Vault, DynamoDB…), to measure abstention |
+
+- **Graded relevance:** 3 = primary source, 2 = strongly supporting, 1 = tangential.
+- **Split:** every fifth item per category is `test` (15 items, 13 answerable). Nothing has
+  been tuned on either split yet; report both once tuning starts.
+- **Provenance: all 80 items are `llm_drafted`, `reviewed: false`.** Claude wrote them from
+  the documents and checked every doc id and every reference answer against the source text.
+  They still need a human pass (see "Open items").
+- **Pooling:** after a first run, the top 3 documents of every mode were reviewed for each
+  item, and 13 genuinely relevant documents that the first draft missed were added to 8
+  items (marked in `provenance.notes`). This is the TREC pooling method; it stops a system
+  from being penalised for finding a correct document the author forgot.
 
 ## Results
 
-Filled in when this part ships. Every package README ends with its results table,
-a reproduce command, and the hardware it was measured on.
+Retrieval on golden set v1: 68 answerable items, 155 docs / 1,223 chunks, document-level
+metrics, each mode ranks 30 chunks.
+
+| Config | recall@5 | MRR | nDCG@10 | hit@5 | p50 ms | p95 ms | missed (no relevant doc in top 5) |
+|---|---|---|---|---|---|---|---|
+| BM25 | 0.917 | 0.938 | 0.925 | 0.985 | 0.2 | 0.4 | 1/68 |
+| Dense (bge-small) | 0.856 | 0.897 | 0.859 | 0.956 | 26 | 44 | 3/68 |
+| Hybrid (RRF) | 0.910 | 0.940 | 0.916 | 0.985 | 27 | 38 | 1/68 |
+| Hybrid + rerank (MiniLM) | **0.937** | **0.983** | **0.958** | **1.000** | 1,185 | 1,368 | 0/68 |
+
+By category, recall@5 / nDCG@10:
+
+| Category | n | BM25 | Dense | Hybrid | Hybrid + rerank |
+|---|---|---|---|---|---|
+| multi_hop | 12 | 0.70 / 0.74 | 0.71 / 0.76 | 0.74 / 0.80 | **0.84 / 0.92** |
+| postmortem_fact | 20 | 1.00 / 0.97 | 1.00 / 0.93 | 1.00 / 0.98 | 1.00 / 1.00 |
+| runbook_lookup | 20 | 0.95 / 0.96 | 0.90 / 0.91 | 0.97 / 0.95 | 0.97 / 0.96 |
+| symptom_to_cause | 16 | 0.94 / 0.96 | 0.73 / 0.78 | 0.84 / 0.88 | 0.89 / 0.93 |
+
+What the numbers say:
+
+- **The reranker is the only stage that clearly helps.** Against BM25, hybrid + rerank lifts
+  MRR by +0.045 (paired bootstrap 95% CI +0.002 to +0.096) and nDCG@10 by +0.033 (CI −0.003
+  to +0.076). The recall@5 gain (+0.020) is inside the noise (CI −0.020 to +0.066). Its gain
+  is concentrated in multi-hop questions (nDCG 0.74 → 0.92) and it is the only config that
+  finds a relevant doc for every item.
+- **Hybrid without rerank is no better than BM25 here** (recall@5 −0.007, CI −0.047 to
+  +0.029). The questions name distinctive things (Kyverno, Rustup, "papal announcement"), so
+  keywords win. Dense alone is weakest on symptom-style questions (0.73 recall@5), which is
+  why it is never used alone.
+- **Abstention threshold:** on the reranker's top score, −2.0 refuses 10 of 12 unanswerable
+  questions and 1 of 68 answerable ones (the default in `AnswerConfig`). The two it misses
+  look close to real content: "CockroachDB unavailable ranges after losing a node" (top hit:
+  the Postgres primary runbook, −0.79) and "root cause of the AWS us-east-1 outage" (−0.69).
+  0.0 catches 12/12 but refuses 10% of answerable questions.
+- **Run-to-run spread is zero** for quality metrics: two full runs gave identical numbers
+  (fixed corpus, golden set and models; CPU inference). Latency varies by about 10–15%.
+
+How this compares with the earlier 38-query dev set on 55 docs (PR #4): hybrid + rerank
+went from recall@5 0.969 / MRR 0.923 to 0.937 / 0.983; BM25 from 0.922 / 0.905 to 0.917 /
+0.938. The corpus tripled and the questions changed, so this is not a like-for-like
+comparison; the dev set had 32 answerable queries, and one query there is worth 0.03.
+
+**CI gate:** every PR runs BM25 on the full golden set (about 2 s, no model downloads) and
+compares with `baselines/copilot-bm25.json` using `configs/copilot-retrieval.yaml`: floors of
+0.85 and a maximum drop of 0.02 on recall@5, MRR and nDCG@10. Because the spread is zero,
+the drop limit is set by granularity: one item losing its only relevant doc costs 1/68 =
+0.015, so the gate tolerates one and fails on two. **Deliberate regression it blocks**
+(`tests/test_golden_v1.py`): removing the title line the chunker prefixes to every chunk
+drops BM25 recall@5 to 0.866 (−0.051), MRR to 0.882 (−0.056) and nDCG@10 to 0.872 (−0.053),
+and the gate fails.
+
+**Not measured yet (needs a model API key):** faithfulness, citation accuracy, correctness,
+answer-level abstention, $/query, judge cost per run, and judge–human kappa. `bench
+copilot-answers` runs the full loop; without `ANTHROPIC_API_KEY` it prints `SKIPPED` and
+exits 0.
+
+Hardware: cloud session, 4 vCPU Intel Xeon @ 2.10 GHz, no GPU. Building the index (embedding
+1,223 chunks) took 62 s; a full four-mode run takes about 110 s, almost all of it reranking.
+
+## Usage
+
+Run from the repo root.
+
+```bash
+uv run bench validate --corpus-manifest corpus/manifest.txt     # schema + doc ids + coverage
+
+# What CI runs (no models): BM25, then the gate
+uv run bench copilot-retrieval --modes bm25 --out-dir runs
+uv run bench gate --run runs/copilot-bm25.json \
+  --baseline packages/bench/baselines/copilot-bm25.json \
+  --config packages/bench/configs/copilot-retrieval.yaml
+
+# Full comparison (the table above); needs the models extra and a built index
+uv sync --all-packages --all-extras
+uv run python -m pagerless_copilot build-index
+uv run bench copilot-retrieval --out-dir runs
+
+# Judged answers: needs ANTHROPIC_API_KEY, skips cleanly without it
+uv run bench copilot-answers --limit 10 --out runs/copilot-answers.json
+```
+
+**Model API key.** Answers and the judge go through `pagerless_core.AnthropicModelClient`
+with logical names `copilot-answer` and `judge`, both routed to `claude-opus-5-5` by default.
+Set `ANTHROPIC_API_KEY`; override a route with `PAGERLESS_MODEL_JUDGE=claude-sonnet-5-5` (or
+`PAGERLESS_MODEL_COPILOT_ANSWER`). Cost is computed from token counts and list prices in
+`anthropic_client.py`. When the Gateway lands, the route table moves there.
+
+**Updating a baseline** is an explicit act: a PR that intentionally changes retrieval quality
+regenerates `baselines/copilot-<mode>.json`, and the diff shows which items moved.
+
+## Open items
+
+- Human review of the 80 items (provenance says `reviewed: false`); about 2 hours.
+- First judged run once a key is set, then hand-label 25 answers for judge–human kappa.
+- Recalibrate the −2.0 abstention threshold on answer-level results, not only retrieval.
+- Grow toward harder, less keyword-friendly questions; BM25 at 0.917 suggests v1 is easy for
+  lexical search.

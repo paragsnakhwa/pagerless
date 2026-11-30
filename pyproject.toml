@@ -41,7 +41,7 @@ addopts = "-m 'not slow' --import-mode=importlib"
 
 [tool.mypy]
 strict = true
-packages = ["pagerless_core", "pagerless_copilot.retrieval", "pagerless_copilot.answer", "pagerless_copilot.evaluate"]
+packages = ["pagerless_core", "pagerless_copilot.retrieval", "pagerless_copilot.answer", "pagerless_copilot.evaluate", "pagerless_bench"]
 
 [[tool.mypy.overrides]]
 # Third-party libraries without type information.

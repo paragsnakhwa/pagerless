@@ -1,0 +1,251 @@
+"""`bench` command line. Run from the repo root.
+
+bench validate [golden.jsonl] [--corpus-manifest corpus/manifest.txt]
+bench copilot-retrieval --modes bm25,dense,hybrid,hybrid_rerank --out-dir runs/
+bench copilot-answers --limit 10 --out runs/answers.json     # needs ANTHROPIC_API_KEY
+bench gate --run run.json --baseline baselines/x.json --config configs/x.yaml
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from pagerless_bench.gate import GateConfig, evaluate_gate
+from pagerless_bench.runner import RunReport, run_retrieval_eval
+from pagerless_bench.schema import (
+    GoldenItem,
+    GoldenSetError,
+    coverage_report,
+    load_golden_set,
+    read_manifest,
+)
+
+REPO = Path(__file__).resolve().parents[4]
+BENCH = REPO / "packages" / "bench"
+DEFAULT_GOLDEN = BENCH / "data" / "golden" / "v1.jsonl"
+DEFAULT_MANIFEST = REPO / "corpus" / "manifest.txt"
+DEFAULT_CORPUS = REPO / "corpus"
+DEFAULT_INDEX = REPO / ".cache" / "copilot-index"
+
+NO_KEY_MESSAGE = (
+    "SKIPPED: no model API key. Answer generation and the LLM judge call the Anthropic API "
+    "through pagerless_core.AnthropicModelClient. Set ANTHROPIC_API_KEY (routes: "
+    "copilot-answer and judge default to claude-opus-5-5; override with "
+    "PAGERLESS_MODEL_COPILOT_ANSWER / PAGERLESS_MODEL_JUDGE)."
+)
+
+
+def _load_items(args: argparse.Namespace) -> list[GoldenItem] | None:
+    known = read_manifest(Path(args.corpus_manifest)) if args.corpus_manifest else None
+    try:
+        items = load_golden_set(Path(args.golden), known_doc_ids=known)
+    except GoldenSetError as exc:
+        print(f"{len(exc.problems)} problem(s) in {args.golden}:", file=sys.stderr)
+        for p in exc.problems:
+            print(f"  - {p}", file=sys.stderr)
+        return None
+    if getattr(args, "split", "all") != "all":
+        items = [it for it in items if it.split.value == args.split]
+    return items
+
+
+def _emit(md: str) -> None:
+    print(md)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write(md + "\n")
+
+
+def _cmd_validate(args: argparse.Namespace) -> int:
+    items = _load_items(args)
+    if items is None:
+        return 1
+    print(f"{len(items)} items OK")
+    print(json.dumps(coverage_report(items), indent=2))
+    return 0
+
+
+def _retrieval_table(reports: Sequence[tuple[str, RunReport]]) -> str:
+    lines = [
+        "| Config | recall@5 | MRR | nDCG@10 | hit@5 | p50 ms | p95 ms | missed (hit@5 = 0) |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for mode, r in reports:
+        m = r.metrics
+        missed = sum(1 for row in r.per_item if row["recall@5"] == 0.0)
+        lines.append(
+            f"| {mode} | {m['recall@5']:.3f} | {m['mrr']:.3f} | {m['ndcg@10']:.3f} "
+            f"| {m['hit_rate@5']:.3f} | {m['retrieval_latency_p50_ms']:.1f} "
+            f"| {m['retrieval_latency_p95_ms']:.1f} | {missed}/{r.n_items} |"
+        )
+    return "\n".join(lines)
+
+
+def _group_table(title: str, groups: dict[str, dict[str, dict[str, float]]]) -> str:
+    modes = list(groups)
+    names = sorted({g for per_mode in groups.values() for g in per_mode})
+    lines = [
+        f"| {title} | n | " + " | ".join(f"{m} r@5 / nDCG" for m in modes) + " |",
+        "|---|---|" + "---|" * len(modes),
+    ]
+    for g in names:
+        n = int(next(iter(groups.values()))[g]["n"])
+        cells = [f"{groups[m][g]['recall@5']:.2f} / {groups[m][g]['ndcg@10']:.2f}" for m in modes]
+        lines.append(f"| {g} | {n} | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+def _cmd_copilot_retrieval(args: argparse.Namespace) -> int:
+    from pagerless_bench.copilot import (
+        DEPTH,
+        CopilotDocRetriever,
+        abstention_sweep,
+        breakdown,
+        for_mode,
+    )
+    from pagerless_copilot.ingest import iter_chunks
+    from pagerless_copilot.retrieval.bm25 import Bm25Index
+    from pagerless_copilot.retrieval.types import Mode
+
+    items = _load_items(args)
+    if items is None:
+        return 1
+    modes = [Mode(m) for m in args.modes.split(",")]
+    adapters: dict[Mode, CopilotDocRetriever] = {}
+    if modes == [Mode.BM25]:
+        # No models needed: build the lexical index from the pinned corpus in memory.
+        bm25 = Bm25Index.build(iter_chunks(Path(args.corpus)))
+        adapters[Mode.BM25] = CopilotDocRetriever(bm25.search, DEPTH)
+    else:
+        from pagerless_copilot.retrieval.embed import SentenceTransformerEmbedder
+        from pagerless_copilot.retrieval.pipeline import Retriever
+        from pagerless_copilot.retrieval.rerank import CrossEncoderReranker
+
+        reranker = CrossEncoderReranker() if Mode.HYBRID_RERANK in modes else None
+        retriever = Retriever.load(Path(args.index), SentenceTransformerEmbedder(), reranker)
+        warm = Mode.HYBRID_RERANK if reranker else Mode.HYBRID
+        retriever.retrieve("warm up", warm)  # load weights before timing
+        adapters = {m: for_mode(retriever, m) for m in modes}
+
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    reports: list[tuple[str, RunReport]] = []
+    for mode, adapter in adapters.items():
+        run_id = f"copilot-{mode.value}@{Path(args.golden).stem}:{args.split}"
+        report = run_retrieval_eval(items, adapter, run_id=run_id)
+        report.write(out_dir / f"copilot-{mode.value}.json")
+        reports.append((mode.value, report))
+
+    n_ans = sum(it.is_answerable for it in items)
+    golden = Path(args.golden).name
+    _emit(f"### Copilot retrieval: {n_ans} answerable items ({args.split}), {golden}")
+    _emit(_retrieval_table(reports))
+    if len(reports) > 1 or args.verbose:
+        by_cat = {m: breakdown(r, items, lambda it: it.category.value) for m, r in reports}
+        by_split = {m: breakdown(r, items, lambda it: it.split.value) for m, r in reports}
+        _emit("\n" + _group_table("category", by_cat))
+        _emit("\n" + _group_table("split", by_split))
+    for name, r in reports:
+        misses = [str(row["id"]) for row in r.per_item if row["recall@5"] == 0.0]
+        print(f"misses {name}: {', '.join(misses) or '-'}")
+    if Mode.HYBRID_RERANK in adapters:
+        print("\nAbstention on the reranker's top score (unanswerable caught / answerable lost):")
+        for p in abstention_sweep(adapters[Mode.HYBRID_RERANK], items, args.thresholds):
+            print(f"  {p.threshold:+.1f}: {p.unanswerable_caught:.2f} / {p.answerable_lost:.2f}")
+    return 0
+
+
+def _cmd_copilot_answers(args: argparse.Namespace) -> int:
+    from pagerless_core.anthropic_client import has_credentials
+
+    if not has_credentials():
+        print(NO_KEY_MESSAGE)
+        return 0  # a clean skip, not a failure: CI without a key stays green
+
+    from pagerless_bench.copilot import ModelJudge, run_answer_eval
+    from pagerless_copilot.retrieval.embed import SentenceTransformerEmbedder
+    from pagerless_copilot.retrieval.pipeline import Retriever
+    from pagerless_copilot.retrieval.rerank import CrossEncoderReranker
+    from pagerless_core.anthropic_client import AnthropicModelClient
+
+    items = _load_items(args)
+    if items is None:
+        return 1
+    if args.limit:
+        items = items[: args.limit]
+    retriever = Retriever.load(
+        Path(args.index), SentenceTransformerEmbedder(), CrossEncoderReranker()
+    )
+    client = AnthropicModelClient()
+    report = run_answer_eval(
+        items, retriever, client, ModelJudge(client), run_id=f"copilot-answers:{args.split}"
+    )
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    report.write(Path(args.out))
+    _emit("| metric | value |\n|---|---|")
+    for k, v in sorted(report.metrics.items()):
+        _emit(f"| {k} | {v:.4f} |")
+    return 0
+
+
+def _cmd_gate(args: argparse.Namespace) -> int:
+    result = evaluate_gate(
+        RunReport.load_metrics(Path(args.run)),
+        RunReport.load_metrics(Path(args.baseline)),
+        GateConfig.from_yaml(Path(args.config)),
+    )
+    _emit(result.to_markdown())
+    return 0 if result.passed else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="bench")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    def golden_args(p: argparse.ArgumentParser, *, split: bool = True) -> None:
+        p.add_argument("--golden", default=str(DEFAULT_GOLDEN))
+        p.add_argument("--corpus-manifest", default=str(DEFAULT_MANIFEST))
+        if split:
+            p.add_argument("--split", choices=["all", "dev", "test"], default="all")
+
+    v = sub.add_parser("validate", help="validate a golden set JSONL file")
+    v.add_argument("golden", nargs="?", default=str(DEFAULT_GOLDEN))
+    v.add_argument("--corpus-manifest", help="corpus manifest (one doc_id per line)")
+    v.set_defaults(func=_cmd_validate)
+
+    r = sub.add_parser("copilot-retrieval", help="retrieval metrics for Copilot modes")
+    golden_args(r)
+    r.add_argument("--modes", default="bm25,dense,hybrid,hybrid_rerank")
+    r.add_argument("--corpus", default=str(DEFAULT_CORPUS))
+    r.add_argument("--index", default=str(DEFAULT_INDEX))
+    r.add_argument("--out-dir", default="runs")
+    r.add_argument("--thresholds", type=float, nargs="+", default=[-6.0, -4.0, -2.0, 0.0, 2.0])
+    r.add_argument("--verbose", action="store_true", help="breakdowns even for one mode")
+    r.set_defaults(func=_cmd_copilot_retrieval)
+
+    a = sub.add_parser("copilot-answers", help="judged answers (needs ANTHROPIC_API_KEY)")
+    golden_args(a)
+    a.add_argument("--index", default=str(DEFAULT_INDEX))
+    a.add_argument("--limit", type=int, default=0)
+    a.add_argument("--out", default="runs/copilot-answers.json")
+    a.set_defaults(func=_cmd_copilot_answers)
+
+    g = sub.add_parser("gate", help="compare a run against a baseline")
+    g.add_argument("--run", required=True)
+    g.add_argument("--baseline", required=True)
+    g.add_argument("--config", required=True)
+    g.set_defaults(func=_cmd_gate)
+
+    args = parser.parse_args(argv)
+    rc: int = args.func(args)
+    return rc
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

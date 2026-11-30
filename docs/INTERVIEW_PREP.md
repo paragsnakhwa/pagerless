@@ -12,7 +12,7 @@ short answers you can say out loud. Read it the night before an interview.
 - Every number here comes from the repo. The source is linked so you can check it.
 - When a part ships, its thread adds Q&A here and replaces the TBDs with real results.
 
-Last updated: 2026-11-30 (Copilot retrieval from PR #4, corpus from PRs #2 and #5).
+Last updated: 2026-11-30 (Copilot retrieval from PR #4, corpus from PRs #2 and #5, Bench golden set v1 and CI gate).
 
 ---
 
@@ -36,9 +36,10 @@ Last updated: 2026-11-30 (Copilot retrieval from PR #4, corpus from PRs #2 and #
 > one model gateway, one eval harness and one trace store. An alert comes in, a small
 > fine-tuned model turns it into a structured incident, an agent investigates with
 > read-only tools and a RAG service over real runbooks, and it proposes actions that a
-> human has to approve. Every component is measured against a baseline. For example,
-> hybrid search plus a reranker raised recall@5 from 0.92 to 0.97 over keyword search on
-> my dev set. Regressions fail CI.
+> human has to approve. Every component is measured against a baseline. For example, on
+> an 80-question golden set a cross-encoder reranker moved the right document to the top
+> more often (MRR 0.94 to 0.98 over keyword search), and a CI gate blocks retrieval
+> regressions on every pull request.
 
 **What makes it senior (say this if asked "why this project?"):** not that it uses RAG,
 agents or LoRA, which most candidates list, but that (1) every part has a baseline and a
@@ -51,7 +52,20 @@ harness), and (3) safety and cost are enforced in code, not in prompts.
 
 Source: [ADR 0003](adr/0003-copilot-retrieval-stack.md), [Copilot README](../packages/copilot/README.md), [corpus README](../corpus/README.md).
 
-**Key numbers (dev set, 38 queries: 32 answerable, 6 unanswerable; corpus of 55 docs / 535 chunks at the time):**
+**Key numbers (Bench golden set v1: 80 questions, 68 answerable, 12 unanswerable; 155 docs / 1,223 chunks):**
+
+| Config | recall@5 | MRR | nDCG@10 | p50 latency |
+|---|---|---|---|---|
+| BM25 | 0.917 | 0.938 | 0.925 | 0.2 ms |
+| Dense (bge-small) | 0.856 | 0.897 | 0.859 | 26 ms |
+| Hybrid (RRF) | 0.910 | 0.940 | 0.916 | 27 ms |
+| Hybrid + rerank | **0.937** | **0.983** | **0.958** | 1,185 ms |
+
+Source: [Bench README](../packages/bench/README.md#results). Say out loud: the MRR gain
+of the reranker over BM25 is +0.045 with a 95% bootstrap interval of +0.002 to +0.096, so
+it is real but modest; the recall@5 gain is within noise.
+
+Earlier, smaller dev set (38 queries: 32 answerable, 6 unanswerable; corpus of 55 docs / 535 chunks at the time):
 
 | Config | recall@5 | MRR | nDCG@10 | p50 latency |
 |---|---|---|---|---|
@@ -96,10 +110,12 @@ measure the trade-off.
 ### Q: How do you stop it from making things up?
 Grounding is in code, not the prompt. (1) Abstain before generation if the top rerank
 score is below a threshold. (2) Strip any citation that isn't in the retrieved set. (3)
-No valid citation left means abstain. At a threshold of −2.0 on the reranker logit, all 6
-unanswerable dev queries were refused and 3 of 32 answerable ones were wrongly refused. I
-chose to err toward refusing because a confident wrong answer during an incident is the
-worst failure. The threshold is provisional until the golden set.
+No valid citation left means abstain. At a threshold of −2.0 on the reranker logit, the
+golden set shows 10 of 12 unanswerable questions refused and 1 of 68 answerable ones
+wrongly refused. The two misses are near-misses: a CockroachDB question that matched the
+Postgres runbook, and a question about an AWS outage that isn't in the corpus. A threshold
+of 0.0 catches all 12 but refuses 10% of good questions. I chose to err toward refusing
+because a confident wrong answer during an incident is the worst failure.
 Faithfulness and citation accuracy of generated answers: **TBD** (needs the judge).
 
 ### Q: Why LanceDB? Why not Pinecone, pgvector or FAISS?
@@ -138,20 +154,35 @@ had read the docs, which flatters BM25 (the query uses the same words as the doc
 golden set with paraphrased, symptom-style questions is a fairer test.
 
 ### Q: Numbers on the full 155-doc corpus?
-**TBD.** The table above is on the 55-doc corpus. Re-run after Bench's golden set lands.
+The golden-set table above. Versus the old dev set, hybrid + rerank went from recall@5
+0.969 / MRR 0.923 to 0.937 / 0.983. It's not like-for-like: the corpus tripled and the
+questions changed. What changed my mind: hybrid without the reranker is no better than
+BM25 on this set (recall@5 0.910 vs 0.917), because the questions name distinctive things
+like "Kyverno" or "Rustup". The reranker is what pays, mostly on multi-hop questions
+(nDCG@10 0.74 → 0.92).
 
 ---
 
 ## 2. Bench (evals and observability)
 
-Source: [PLAN.md → Bench](PLAN.md#2-bench--evaluation-and-observability). Most results are **TBD**.
+Source: [Bench README](../packages/bench/README.md), [ADR 0004](adr/0004-bench-golden-set-and-gate.md). Judge results are **TBD** (no API key yet).
+
+**Key numbers:** golden set v1 with 80 items (68 answerable, 12 unanswerable, 15 held out);
+run-to-run spread of retrieval metrics 0.000 over two full runs; CI gate run time about 2 s
+with no model downloads; a deliberate chunking regression drops BM25 recall@5 by 0.051 and
+fails the gate.
 
 ### Q: How do you know a change didn't make quality worse?
-Every PR runs the retrieval metrics (recall@k, MRR, nDCG) on a golden set against a cached
-index, with no model downloads, and the CI gate fails if a metric falls below an absolute
-floor or drops more than a set amount from a committed baseline. The LLM judge runs on a
-label or nightly because it costs money. Gate thresholds are set at 2 to 3× the
-run-to-run spread so noise doesn't fail builds. Real regression blocked: **TBD**.
+Every PR runs BM25 retrieval over the pinned corpus on the full golden set, about two
+seconds and no model downloads, and the gate fails if recall@5, MRR or nDCG@10 falls below
+a floor of 0.85 or drops more than 0.02 from the committed baseline. I measured the
+run-to-run spread first: it's zero, because retrieval is deterministic for a fixed corpus
+and model. So the threshold isn't about noise, it's about granularity: one question losing
+its only relevant doc costs 1/68 = 0.015, so the gate tolerates one and fails on two.
+Regression it blocks: if someone removes the title line the chunker adds to every chunk,
+recall@5 drops from 0.917 to 0.866 and MRR from 0.938 to 0.882, and CI goes red. That case
+is a unit test. Dense, rerank and the judge run in cloud sessions because they need model
+weights or an API key.
 
 ### Q: Why should I trust an LLM judge?
 You shouldn't by default. I hand-label 25 answers and report Cohen's kappa between the
@@ -159,9 +190,26 @@ judge and me. The judge scores claim by claim (is each claim supported by its ci
 source?), not one overall score, so when a number moves I can see why. Kappa: **TBD**.
 
 ### Q: How is the golden set built?
-50 graded items first (target 80): runbook lookups, postmortem facts, symptom → cause,
-multi-hop, and unanswerable questions to measure abstention. Graded relevance enables
-nDCG; 20% is held out so I don't tune to it. Each item records its provenance.
+80 items: 20 runbook lookups, 20 postmortem facts, 16 symptom → cause, 12 multi-hop and 12
+unanswerable near-misses (RabbitMQ, Vault, DynamoDB: things the corpus doesn't cover).
+Each source has graded relevance (3 primary, 2 supporting, 1 tangential), which is what
+makes nDCG meaningful. Every fifth item per category is held out. Two honest details: the
+items were drafted by an LLM and are marked unreviewed until I've checked them, and after
+the first run I did TREC-style pooling: I looked at the top 3 documents every system
+returned and added 13 relevant documents the first draft had missed, so no system is
+punished for a correct find. The loader checks every doc id against the corpus manifest,
+so a renamed document fails loudly.
+
+### Q: Isn't your golden set too easy?
+Partly, and the numbers show it: BM25 alone gets recall@5 0.917, and hybrid search adds
+nothing without the reranker, because the questions name distinctive systems. The next
+version adds vaguer, paraphrased questions. The useful signal today is in the hard slices:
+multi-hop recall@5 is 0.70 for BM25 and 0.84 with rerank.
+
+### Q: How confident are you in a 0.02 difference?
+Not very, on 68 questions. I report paired bootstrap 95% intervals: reranker vs BM25 MRR is
++0.045 (+0.002 to +0.096), so it's real; recall@5 is +0.020 (−0.020 to +0.066), so I don't
+claim it.
 
 ### Q: Retrieval metrics vs. judge metrics?
 Retrieval metrics are deterministic, free and localize the problem (did we find the doc?).
@@ -174,7 +222,10 @@ Jaeger. Eval traffic and live traffic go through the same gateway and produce th
 spans, so one trace covers alert to approval. **TBD** (week 4).
 
 ### Q: Judge cost per full run, wall time, run-to-run spread?
-**TBD.**
+Retrieval: a full four-config run takes about 110 s on 4 CPU cores (almost all reranking),
+and the spread is zero. Judge cost, wall time and spread: **TBD**. The judge goes through
+the same `ModelClient` as everything else (logical name `judge`, Claude Opus 5.5 by
+default), and without an API key the command skips instead of failing CI.
 
 ---
 
@@ -394,6 +445,9 @@ Short definitions in plain words. Say the plain version first in an interview, t
 | **MRR** (mean reciprocal rank) | Average of 1/(position of first correct doc); rewards putting it first. |
 | **nDCG@k** | Ranking quality that uses graded relevance and discounts lower positions. |
 | **Golden set** | A fixed set of questions with known correct answers used to score every change. |
+| **Pooling** | Building relevance labels by reviewing what several systems retrieved, so a correct find the author missed still counts. |
+| **Bootstrap confidence interval** | Resample the questions many times to see how much a score difference could move by chance. |
+| **Hold-out (test) split** | Questions you never look at while tuning, so the final number isn't overfit. |
 | **Abstention** | The system says "not in the docs" instead of guessing. |
 | **Faithfulness** | Every claim in the answer is supported by its cited source. |
 | **LLM-as-judge** | Using a model to grade another model's answers. |
