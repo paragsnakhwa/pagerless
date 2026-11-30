@@ -69,7 +69,8 @@ uv sync --all-packages --all-extras                       # adds model deps (tor
 uv run python -m pagerless_copilot build-index && uv run python -m pagerless_copilot eval
 uv run bench copilot-retrieval --modes bm25 --out-dir runs   # what CI gates on (no models)
 uv run bench copilot-retrieval --out-dir runs                # all four modes (needs the index)
-uv run bench copilot-answers --limit 10                      # judged answers; skips without ANTHROPIC_API_KEY
+uv run bench copilot-answers --limit 10                      # judged answers; skips without GEMINI_API_KEY or ANTHROPIC_API_KEY
+uv run bench copilot-answers --min-rerank-score none        # every item reaches the model; prints a threshold sweep
 uv run pagerless-triage mcp --scenario checkout-pool-exhaustion   # MCP server, simulator backend
 docker compose -f deploy/docker-compose.yml up -d --build checkout prometheus alertmanager triage   # live demo
 uv run pagerless-demo inject pool && curl -s localhost:8080/incidents   # alert arrives in ~45 s

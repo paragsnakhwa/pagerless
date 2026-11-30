@@ -12,11 +12,13 @@ from pagerless_bench.copilot import (
     CopilotDocRetriever,
     ModelJudge,
     abstention_sweep,
+    answer_abstention_sweep,
     breakdown,
     run_answer_eval,
 )
 from pagerless_bench.runner import run_retrieval_eval
 from pagerless_bench.schema import GoldenItem
+from pagerless_copilot.answer import AnswerConfig
 from pagerless_copilot.retrieval.pipeline import Retriever
 from pagerless_copilot.retrieval.types import Mode, RetrievalResult, ScoredChunk
 from pagerless_core import ChatMessage, Chunk, Completion
@@ -150,8 +152,30 @@ def test_answer_eval_aggregates_judge_scores_and_cost() -> None:
 def test_answers_command_skips_cleanly_without_a_key(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
+    for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.delenv("PAGERLESS_PROVIDER", raising=False)
     assert main(["copilot-answers"]) == 0
     out = capsys.readouterr().out
-    assert out.startswith("SKIPPED") and "ANTHROPIC_API_KEY" in out
+    assert out.startswith("SKIPPED") and "GEMINI_API_KEY" in out
+
+
+def test_answer_sweep_replays_thresholds_from_an_ungated_run() -> None:
+    client = ScriptedClient()
+    report = run_answer_eval(
+        ITEMS,
+        cast(Retriever, FakeRetriever()),
+        client,
+        ModelJudge(client),
+        run_id="t",
+        answer_config=AnswerConfig(min_rerank_score=None),
+    )
+    # Ungated, every item reaches the model. For "u" the scripted citations aren't in the
+    # retrieved set, so the citation check turns that answer into an abstention.
+    assert client.calls.count("copilot-answer") == 3
+    assert [r["answer_model"] for r in report.per_item] == ["m", "m", "m"]
+    assert [r["top_score"] for r in report.per_item] == [5.0, 3.0, -5.0]
+    off, high = answer_abstention_sweep(report, [None, 4.0])
+    assert (off.abstention_rate, off.false_abstention_rate, off.correctness) == (1.0, 0.0, 4.0)
+    # Threshold 4 also gates answerable "b" (top 3): it now abstains and scores 1.
+    assert high.false_abstention_rate == 0.5 and high.correctness == pytest.approx(2.5)

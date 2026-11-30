@@ -110,7 +110,7 @@ and the gate fails.
 
 **Not measured yet (needs a model API key):** faithfulness, citation accuracy, correctness,
 answer-level abstention, $/query, judge cost per run, and judge–human kappa. `bench
-copilot-answers` runs the full loop; without `ANTHROPIC_API_KEY` it prints `SKIPPED` and
+copilot-answers` runs the full loop; without `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` it prints `SKIPPED` and
 exits 0.
 
 Hardware: cloud session, 4 vCPU Intel Xeon @ 2.10 GHz, no GPU. Building the index (embedding
@@ -134,15 +134,28 @@ uv sync --all-packages --all-extras
 uv run python -m pagerless_copilot build-index
 uv run bench copilot-retrieval --out-dir runs
 
-# Judged answers: needs ANTHROPIC_API_KEY, skips cleanly without it
+# Judged answers: needs GEMINI_API_KEY or ANTHROPIC_API_KEY, skips cleanly without either
 uv run bench copilot-answers --limit 10 --out runs/copilot-answers.json
+# Threshold off: every item reaches the model, then the run is replayed at other thresholds
+uv run bench copilot-answers --min-rerank-score none --out runs/copilot-answers-ungated.json
 ```
 
-**Model API key.** Answers and the judge go through `pagerless_core.AnthropicModelClient`
-with logical names `copilot-answer` and `judge`, both routed to `claude-opus-5-5` by default.
-Set `ANTHROPIC_API_KEY`; override a route with `PAGERLESS_MODEL_JUDGE=claude-sonnet-5-5` (or
-`PAGERLESS_MODEL_COPILOT_ANSWER`). Cost is computed from token counts and list prices in
-`anthropic_client.py`. When the Gateway lands, the route table moves there.
+**Model API key.** Answers and the judge go through `pagerless_core.routing.RoutedModelClient`
+with logical names `copilot-answer` and `judge`. The model id's prefix picks the provider
+(`gemini-*` or `claude-*`), so switching is config, not code (ADR 0006):
+
+| Key set | copilot-answer | judge |
+|---|---|---|
+| `GEMINI_API_KEY` only | `gemini-3.1-flash-lite` | `gemini-3.5-flash` |
+| `ANTHROPIC_API_KEY` | `claude-opus-5-5` | `claude-opus-5-5` |
+
+`PAGERLESS_PROVIDER=gemini|anthropic` picks a table when both keys exist; a single route is
+overridden with `PAGERLESS_MODEL_JUDGE=claude-opus-5-5` (or `PAGERLESS_MODEL_COPILOT_ANSWER`).
+The Gemini client spaces requests to `PAGERLESS_GEMINI_RPM` (default 10) and retries 429/5xx
+with backoff; a used-up daily quota stops the run with `QuotaExhaustedError`. Cost uses paid
+list prices even on the free tier, so numbers compare across providers. Every run records
+the routes in its `run_id` and the served model on each item. When the Gateway lands, the
+route table moves there.
 
 **Updating a baseline** is an explicit act: a PR that intentionally changes retrieval quality
 regenerates `baselines/copilot-<mode>.json`, and the diff shows which items moved.

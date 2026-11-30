@@ -2,7 +2,7 @@
 
 bench validate [golden.jsonl] [--corpus-manifest corpus/manifest.txt]
 bench copilot-retrieval --modes bm25,dense,hybrid,hybrid_rerank --out-dir runs/
-bench copilot-answers --limit 10 --out runs/answers.json     # needs ANTHROPIC_API_KEY
+bench copilot-answers --limit 10 --out runs/answers.json     # needs GEMINI_ or ANTHROPIC_API_KEY
 bench gate --run run.json --baseline baselines/x.json --config configs/x.yaml
 """
 
@@ -34,11 +34,13 @@ DEFAULT_CORPUS = REPO / "corpus"
 DEFAULT_INDEX = REPO / ".cache" / "copilot-index"
 
 NO_KEY_MESSAGE = (
-    "SKIPPED: no model API key. Answer generation and the LLM judge call the Anthropic API "
-    "through pagerless_core.AnthropicModelClient. Set ANTHROPIC_API_KEY (routes: "
-    "copilot-answer and judge default to claude-opus-5-5; override with "
-    "PAGERLESS_MODEL_COPILOT_ANSWER / PAGERLESS_MODEL_JUDGE)."
+    "SKIPPED: no model API key. Answers and the LLM judge go through "
+    "pagerless_core.routing.RoutedModelClient. Set GEMINI_API_KEY (copilot-answer -> "
+    "gemini-3.1-flash-lite, judge -> gemini-3.5-flash) or ANTHROPIC_API_KEY (both -> "
+    "claude-opus-5-5). Override a route with PAGERLESS_MODEL_COPILOT_ANSWER / "
+    "PAGERLESS_MODEL_JUDGE; the model id's prefix picks the provider."
 )
+ANSWER_ROUTES = ["copilot-answer", "judge"]
 
 
 def _load_items(args: argparse.Namespace) -> list[GoldenItem] | None:
@@ -163,17 +165,22 @@ def _cmd_copilot_retrieval(args: argparse.Namespace) -> int:
 
 
 def _cmd_copilot_answers(args: argparse.Namespace) -> int:
-    from pagerless_core.anthropic_client import has_credentials
+    from pagerless_core.routing import default_client, missing_credentials
 
-    if not has_credentials():
+    client = default_client()
+    if client is None:
         print(NO_KEY_MESSAGE)
         return 0  # a clean skip, not a failure: CI without a key stays green
+    problems = missing_credentials(client, ANSWER_ROUTES)
+    if problems:
+        print("Missing credentials: " + "; ".join(problems), file=sys.stderr)
+        return 1
 
-    from pagerless_bench.copilot import ModelJudge, run_answer_eval
+    from pagerless_bench.copilot import ModelJudge, answer_abstention_sweep, run_answer_eval
+    from pagerless_copilot.answer import AnswerConfig
     from pagerless_copilot.retrieval.embed import SentenceTransformerEmbedder
     from pagerless_copilot.retrieval.pipeline import Retriever
     from pagerless_copilot.retrieval.rerank import CrossEncoderReranker
-    from pagerless_core.anthropic_client import AnthropicModelClient
     from pagerless_core.tracing import TracedModelClient
 
     items = _load_items(args)
@@ -184,15 +191,37 @@ def _cmd_copilot_answers(args: argparse.Namespace) -> int:
     retriever = Retriever.load(
         Path(args.index), SentenceTransformerEmbedder(), CrossEncoderReranker()
     )
-    client = TracedModelClient(AnthropicModelClient())
+    threshold = None if args.min_rerank_score == "none" else float(args.min_rerank_score)
+    routes = {name: client.route(name) for name in ANSWER_ROUTES}
+    run_id = (
+        f"copilot-answers:{args.split} answer={routes['copilot-answer']} "
+        f"judge={routes['judge']} min_rerank_score={threshold}"
+    )
+    print(f"{run_id}: {len(items)} items")
+    traced = TracedModelClient(client)
     report = run_answer_eval(
-        items, retriever, client, ModelJudge(client), run_id=f"copilot-answers:{args.split}"
+        items,
+        retriever,
+        traced,
+        ModelJudge(traced),
+        run_id=run_id,
+        answer_config=AnswerConfig(min_rerank_score=threshold),
     )
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     report.write(Path(args.out))
+    _emit(f"### Copilot answers: {len(items)} items, {run_id}")
     _emit("| metric | value |\n|---|---|")
     for k, v in sorted(report.metrics.items()):
         _emit(f"| {k} | {v:.4f} |")
+    if threshold is None:
+        _emit("\n| rerank threshold | abstain (unanswerable) | false abstain | correctness |")
+        _emit("|---|---|---|---|")
+        for pt in answer_abstention_sweep(report, [None, *args.thresholds]):
+            t = "off" if pt.threshold is None else f"{pt.threshold:+.1f}"
+            _emit(
+                f"| {t} | {pt.abstention_rate:.3f} | {pt.false_abstention_rate:.3f} "
+                f"| {pt.correctness:.2f} |"
+            )
     return 0
 
 
@@ -231,10 +260,19 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--verbose", action="store_true", help="breakdowns even for one mode")
     r.set_defaults(func=_cmd_copilot_retrieval)
 
-    a = sub.add_parser("copilot-answers", help="judged answers (needs ANTHROPIC_API_KEY)")
+    a = sub.add_parser("copilot-answers", help="judged answers (needs a model API key)")
     golden_args(a)
     a.add_argument("--index", default=str(DEFAULT_INDEX))
     a.add_argument("--limit", type=int, default=0)
+    a.add_argument(
+        "--min-rerank-score",
+        default="-2.0",
+        help="abstain below this top rerank score; 'none' sends every item to the model "
+        "and prints an answer-level threshold sweep",
+    )
+    a.add_argument(
+        "--thresholds", type=float, nargs="+", default=[-6.0, -4.0, -3.0, -2.0, -1.0, 0.0]
+    )
     a.add_argument("--out", default="runs/copilot-answers.json")
     a.set_defaults(func=_cmd_copilot_answers)
 
