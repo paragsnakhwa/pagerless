@@ -56,7 +56,7 @@ Hardware: M1 Mac, 8 GB RAM, no NVIDIA GPU. Cloud sessions can download from Hugg
 - **Write an ADR** (`docs/adr/NNN-title.md`, under a page) for each major choice.
 - **Respect the scope guard** in PLAN.md. If a task drifts outside it, say so and estimate the extra hours.
 - **Time-box tuning.** Report the first solid improvement; ask before chasing more.
-- When a component ships, draft its resume bullet (what was built + a measured result) in PLAN.md → "Resume bullets", and tick its exit criteria.
+- When a component ships, draft its resume bullet (what was built + a measured result) in PLAN.md → "Resume bullets", and tick its exit criteria. Also add its interview Q&A to `docs/INTERVIEW_PREP.md` and replace the TBDs it can answer with measured numbers.
 
 ## Commands (update as they become real)
 
