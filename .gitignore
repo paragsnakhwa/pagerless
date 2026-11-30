@@ -16,3 +16,4 @@ models/
 *.gguf
 *.safetensors
 .cache/
+review/
