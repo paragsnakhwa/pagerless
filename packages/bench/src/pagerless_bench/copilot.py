@@ -15,10 +15,11 @@ from dataclasses import dataclass
 from pagerless_bench.judge import GeneratedAnswer, JudgeVerdict, RetrievedChunk, judge_answer
 from pagerless_bench.runner import RunReport, percentile
 from pagerless_bench.schema import GoldenItem
-from pagerless_copilot.answer import AnswerConfig, answer_question
+from pagerless_copilot.answer import AnswerConfig, AnswerTrace, answer_question
 from pagerless_copilot.retrieval.pipeline import Retriever
 from pagerless_copilot.retrieval.types import Mode, ScoredChunk
 from pagerless_core import ChatMessage, Completion, ModelClient, Role
+from pagerless_core.tracing import span
 
 DEPTH = 30
 """Chunks requested per query; matches Copilot's candidate count."""
@@ -119,6 +120,15 @@ def _cost(completions: Sequence[Completion | None]) -> float | None:
     return sum(x for x in costs if x is not None)
 
 
+def _generated(item_id: str, trace: AnswerTrace) -> GeneratedAnswer:
+    return GeneratedAnswer(
+        item_id=item_id,
+        answer=trace.answer.answer,
+        contexts=[RetrievedChunk(h.chunk.doc_id, h.chunk.text) for h in trace.retrieval.hits],
+        cited_doc_ids=[c.doc_id for c in trace.answer.citations],
+    )
+
+
 def run_answer_eval(
     items: Sequence[GoldenItem],
     retriever: Retriever,
@@ -144,19 +154,14 @@ def run_answer_eval(
     answer_completions: list[Completion | None] = []
 
     for item in items:
-        result = retriever.retrieve(item.question, Mode.HYBRID_RERANK)
-        trace = answer_question(item.question, result, answer_client, answer_config)
+        with span("bench.copilot_item", attrs={"pagerless.item_id": item.id}):
+            result = retriever.retrieve(item.question, Mode.HYBRID_RERANK)
+            trace = answer_question(item.question, result, answer_client, answer_config)
+            verdict: JudgeVerdict = judge_answer(judge, item, _generated(item.id, trace))
         answer_completions.append(trace.completion)
         latencies.append(
             result.timings_ms["total"] + (trace.completion.latency_ms if trace.completion else 0)
         )
-        gen = GeneratedAnswer(
-            item_id=item.id,
-            answer=trace.answer.answer,
-            contexts=[RetrievedChunk(h.chunk.doc_id, h.chunk.text) for h in result.hits],
-            cited_doc_ids=[c.doc_id for c in trace.answer.citations],
-        )
-        verdict: JudgeVerdict = judge_answer(judge, item, gen)
         abstained = trace.answer.abstained
         if item.is_answerable:
             abstained_ans.append(abstained)

@@ -1,0 +1,39 @@
+# Pagerless services send OTLP here (http://localhost:4318).
+# Traces -> Phoenix (or Jaeger via TRACES_BACKEND). Metrics -> Prometheus scrape on :8889.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 100
+  batch: {}
+  # Each process gets a random service.instance.id; dropping it lets deltatocumulative add
+  # every CLI run into the same series instead of one short-lived series per run.
+  resource/drop-instance:
+    attributes:
+      - key: service.instance.id
+        action: delete
+  # Services export delta metrics because CLI runs are short-lived processes; this adds the
+  # deltas from every run into one cumulative series that Prometheus can rate().
+  deltatocumulative: {}
+
+exporters:
+  otlphttp/traces:
+    endpoint: ${env:TRACES_BACKEND}
+  prometheus:
+    endpoint: 0.0.0.0:8889 # service.name becomes the job label
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/traces]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, resource/drop-instance, deltatocumulative]
+      exporters: [prometheus]
