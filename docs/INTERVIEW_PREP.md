@@ -280,6 +280,19 @@ model fine-tuned for it can run on a laptop at near-zero cost per call, and the 
 that small and specialized beats big and general on a narrow task. I measure it against a
 prompted frontier model: valid JSON %, field-level F1, latency, $ per 1k alerts. **TBD**.
 
+### Q: Why not just parse alerts with regex?
+For formats you know, you should, and I do measure it: a rules/regex parser is a row in
+the results table, scored on the same held-out set. Rules are free, instant and exact on
+Alertmanager labels. They break on new formats, free-text log lines, and fields that need
+judgment, like the suspected component or the severity of a stack trace nobody templated.
+So the design is "rules for known formats, Sift for the long tail", and the table splits
+scores by known vs unseen formats to show where each wins. **TBD**.
+
+### Q: Are bge-small and the MiniLM reranker trained by you?
+No. They're pretrained models used as-is: bge-small turns text into vectors, the MiniLM
+cross-encoder scores query–passage pairs. Sift is the only model I train, because no
+off-the-shelf model outputs my `Incident` schema reliably.
+
 ### Q: Why LoRA?
 It trains small low-rank adapter matrices instead of all weights, so it fits a rented GPU
 or a Colab T4 in 2–4 hours and the adapter is a small file. I'm ablating rank 8 vs 32 to
