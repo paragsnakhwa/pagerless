@@ -1,5 +1,5 @@
 # Local services. Sized for an 8 GB Mac: start only what the task needs,
-# e.g. `docker compose up jaeger`. Prometheus and Grafana are a stretch goal.
+# e.g. `docker compose up jaeger`. The live demo (week 3) adds the demo service, Prometheus and Alertmanager.
 services:
   jaeger:
     image: jaegertracing/all-in-one:1.62.0
