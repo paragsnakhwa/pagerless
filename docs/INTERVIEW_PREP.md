@@ -225,7 +225,7 @@ why, which model served the call, tokens, and cost. Later parts attach to the sa
 spans nest through OTel's context in one process, and across processes (webhook → MCP
 server → Gateway) I pass the W3C `traceparent` header. Services send OTLP to one collector,
 which forwards traces to Arize Phoenix and metrics to Prometheus for Grafana
-([ADR 0005](adr/0005-tracing-and-dashboards.md)).
+([ADR 0006](adr/0006-tracing-and-dashboards.md)).
 
 ### Q: Why Phoenix and not just Jaeger?
 Both read the same OTLP spans, so it's a viewer choice, not a code choice. Phoenix
@@ -269,7 +269,7 @@ default), and without an API key the command skips instead of failing CI.
 
 ## 3. Triage (MCP tools and an agent with human approval)
 
-Source: [PLAN.md → Triage](PLAN.md#3-triage--mcp-tools-and-an-ops-agent-with-human-approval). Results **TBD** (week 2–3).
+Source: [PLAN.md → Triage](PLAN.md#3-triage--mcp-tools-and-an-ops-agent-with-human-approval), [ADR 0005](adr/0005-triage-tools-and-live-demo.md). Tools, simulator and live demo done; agent results **TBD** (week 3).
 
 ### Q: How do you stop an agent from breaking production?
 Guardrails in code, not prompts. The MCP server only has five read-only tools
@@ -300,6 +300,37 @@ A deterministic simulator fed by scenario files with known root causes, so runs 
 repeatable. Scored on root-cause accuracy, whether it cited the right runbook, number of
 tool calls and wasted calls, and $ and seconds per incident. 15 scenarios plus 10
 injection cases. Numbers: **TBD**.
+
+### Q: Walk me through the live demo.
+A small fake checkout API exposes Prometheus metrics (latency histogram, request counts by
+status, database pool usage). Prometheus has three alert rules: p95 latency, error rate,
+pool saturation. I inject a fault with one command, for example a batch job that holds all
+ten database connections. Prometheus fires within about 30 seconds, Alertmanager posts a
+webhook to Pagerless, and the alert becomes an `Incident`. Measured from injection to the
+webhook: 43 s for the pool fault, 46 s for latency. The whole stack uses about 117 MiB of
+RAM, so it runs on an 8 GB laptop. If the live stack misbehaves in an interview, replay
+mode posts a recorded alert payload instead.
+
+### Q: Why give the agent named metrics instead of letting it write PromQL?
+Two reasons. Safety: a free-form query tool is an injection surface, and the service name
+is the only user-controlled part, which I check against an allowlist before it reaches a
+query. Evaluation: the simulator only has to answer four named questions, not run a
+PromQL engine, so scenarios stay small and deterministic. The cost is flexibility; adding
+a metric means a name, a mapping and scenario data, and I accept that friction.
+
+### Q: How do you test an agent's tools without real infrastructure?
+One read-only backend interface, two implementations. The simulator reads a scenario file
+with a fixed clock, metric points, logs, deploys, pod states and a hidden answer key; the
+same input always gives the same output, which is what Bench needs. The live backend reads
+real Prometheus and the demo service. Tests run the MCP server through a real MCP client in
+process, and the live backend against the real demo app with a stubbed Prometheus, so CI
+needs no Docker and no models.
+
+### Q: Why does `search_runbooks` return sections instead of an answer?
+A tool that calls a model hides cost and latency inside a step and needs its own key. The
+tool returns the top sections with `[doc-id#section]` citations from Copilot's retrieval,
+and the agent's own model call writes the cited diagnosis. BM25 by default (about a
+second to index, no weights), hybrid plus rerank when the index and models are present.
 
 ### Q: Why not a multi-agent system?
 Stretch goal after Dec 24, and the point would be the comparison: single agent vs an
@@ -507,6 +538,11 @@ Short definitions in plain words. Say the plain version first in an interview, t
 | **MCP** (Model Context Protocol) | A standard way to expose tools to any AI client. |
 | **LangGraph** | A library for building agents as a graph of steps with checkpoints and pauses. |
 | **HITL** (human in the loop) | A person must approve before an action happens. |
+| **Prometheus** | A metrics database that scrapes numbers from services every few seconds and evaluates alert rules. |
+| **PromQL** | Prometheus's query language, e.g. "95th percentile latency over the last minute". |
+| **Alertmanager** | Receives fired alerts from Prometheus, groups them and sends them on (here, as a webhook). |
+| **Webhook** | An HTTP POST one system sends to another when something happens. |
+| **Fault injection** | Deliberately breaking a system (slow it down, exhaust a pool) to test detection and response. |
 | **Prompt injection** | Untrusted text (like a log line) containing instructions that try to hijack the model. |
 | **Fine-tuning** | Further training a model on your own examples. |
 | **LoRA** | Fine-tuning by training small add-on matrices instead of all weights; cheap and small. |

@@ -1,4 +1,4 @@
-# ADR 0005: Tracing, trace viewer and dashboards
+# ADR 0006: Tracing, trace viewer and dashboards
 
 Status: accepted, 2026-11-30
 

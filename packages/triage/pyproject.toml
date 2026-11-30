@@ -3,7 +3,21 @@ name = "pagerless-triage"
 version = "0.1.0"
 description = "MCP server with read-only infra tools and an ops agent with human approval."
 requires-python = ">=3.12"
-dependencies = ["pagerless-core"]
+dependencies = [
+    "fastapi>=0.165.0",
+    "httpx>=0.29.0",
+    "mcp>=2.3.0",
+    "pagerless-core",
+    "pyyaml>=6.0.4",
+    "uvicorn>=0.55.0",
+]
+
+[project.optional-dependencies]
+# search_runbooks needs Copilot's retrieval. The alerts webhook image skips it (~700 MB).
+copilot = ["pagerless-copilot"]
+
+[project.scripts]
+pagerless-triage = "pagerless_triage.cli:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -14,3 +28,4 @@ packages = ["src/pagerless_triage"]
 
 [tool.uv.sources]
 pagerless-core = { workspace = true }
+pagerless-copilot = { workspace = true }

@@ -34,7 +34,7 @@ Spans carry three kinds of attribute names: `gen_ai.*` from the OTel GenAI conve
 `openinference.span.kind` and a few `llm.*` / `retrieval.documents.*` duplicates so Phoenix
 draws LLM and retriever spans natively, and `pagerless.*` for our own fields. Prompt text
 is not recorded; only the user's question and the final answer are. Design and
-alternatives: [ADR 0005](../../docs/adr/0005-tracing-and-dashboards.md). How to view a
+alternatives: [ADR 0006](../../docs/adr/0006-tracing-and-dashboards.md). How to view a
 trace: [root README](../../README.md#follow-one-request-end-to-end-tracing).
 
 ### Results: what tracing costs

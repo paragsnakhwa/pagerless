@@ -70,7 +70,7 @@ The interview demo runs a real alert end to end, not a canned script. Kept light
 3. **Fault injection:** a script that injects latency, exhausts the DB pool, or ships a bad config (a "deploy" recorded for `list_recent_deploys`).
 4. **Alertmanager** sends a webhook to a Pagerless endpoint (`POST /alerts`).
 5. The endpoint runs **Sift** (alert to `Incident`), then the **Triage agent** with its tools and Copilot, then shows the **proposal and the approval prompt** on screen. Approved actions are simulated.
-6. **Replay mode:** `pagerless replay <alert.json>` posts a recorded Alertmanager payload, so the demo works even if the live stack misbehaves. Recorded alerts double as Bench scenarios.
+6. **Replay mode:** `pagerless-demo replay <alert.json>` posts a recorded Alertmanager payload, so the demo works even if the live stack misbehaves. Recorded alerts double as Bench scenarios.
 
 Live mode reads real Prometheus metrics for this one service; the deterministic simulator stays the backend Bench scores.
 
@@ -90,7 +90,7 @@ One OpenTelemetry trace per incident, so a single incident can be followed throu
 
 - Attributes follow the OTel GenAI semantic conventions (`gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`), plus `cost_usd`.
 - The incident id is propagated as trace context through the webhook, the MCP server and the Gateway, so spans from separate processes join one trace.
-- **Viewer:** Arize Phoenix (decided in ADR 0005), which reads OTLP spans and shows tokens, model and retrieved documents per LLM call; Jaeger stays as a fallback behind the same collector.
+- **Viewer:** Arize Phoenix (decided in ADR 0006), which reads OTLP spans and shows tokens, model and retrieved documents per LLM call; Jaeger stays as a fallback behind the same collector.
 - **Grafana:** one dashboard fed by Prometheus (already running for the demo): incidents, p50/p95 latency per stage, tokens and $ per incident, cache hit rate.
 - Bench runs emit the same spans, so eval traffic and live traffic look identical.
 
@@ -263,7 +263,7 @@ A week is done when its line is true, not when its code exists:
 - 2026-11-30: Sift is compared against a rules/regex parser baseline ("rules for known formats, Sift for the long tail").
 - 2026-11-28: corpus uses real, openly licensed runbooks instead of LLM-drafted ones (ADR 0002).
 - 2026-11-30: Bench golden set v1 (80 items, LLM-drafted, pending human review); CI gates on BM25 only; judge and answers via `AnthropicModelClient`, default `claude-opus-5-5` (ADR 0004).
-- 2026-11-30: tracing pulled forward from week 4 for Copilot: Phoenix is the primary viewer, Jaeger the fallback, one OTel Collector in front, Grafana dashboard from span-derived metrics (ADR 0005). Sift, Triage, Gateway and approval spans attach as those parts land.
+- 2026-11-30: tracing pulled forward from week 4 for Copilot: Phoenix is the primary viewer, Jaeger the fallback, one OTel Collector in front, Grafana dashboard from span-derived metrics (ADR 0006). Sift, Triage, Gateway and approval spans attach as those parts land.
 
 ## Resume bullets
 

@@ -73,7 +73,7 @@ dashboard): requests, errors, cost per request, cache hit rate, p95 latency per 
 Jaeger works as a fallback viewer: `TRACES_BACKEND=http://jaeger:4318 docker compose -f
 deploy/docker-compose.yml --profile jaeger up -d jaeger otel-collector`, then
 <http://localhost:16686>. How it is wired and what it costs: [core README](packages/core/README.md#tracing)
-and [ADR 0005](docs/adr/0005-tracing-and-dashboards.md).
+and [ADR 0006](docs/adr/0006-tracing-and-dashboards.md).
 
 ## Results
 

@@ -18,6 +18,7 @@ Coding guidelines (think before coding, simplicity first, surgical changes, goal
 | `packages/triage` | MCP server (5 read-only tools) + LangGraph agent with budgets and human approval; scenario simulator |
 | `packages/sift` | LoRA fine-tune of a small open model: alert/log → strict `Incident` JSON; compared with constrained decoding and a frontier model |
 | `packages/gateway` | OpenAI-compatible FastAPI proxy: route table, fallback + circuit breaker, semantic cache, token-bucket limits, load tests |
+| `packages/demo` | Live demo target: fake checkout API with Prometheus metrics, fault injection (`latency`, `pool`, `bad-config`) and alert replay |
 | `corpus/` | Pinned runbooks + postmortems with a content-hash manifest |
 | `deploy/` | Docker Compose (demo service, Prometheus, Alertmanager, OTel Collector, Phoenix (Jaeger as fallback), Redis, Grafana; start only what you need). Helm charts and kind config are a stretch after the MVP gate |
 | `docs/` | PLAN.md, ADRs, write-ups |
@@ -69,6 +70,10 @@ uv run python -m pagerless_copilot build-index && uv run python -m pagerless_cop
 uv run bench copilot-retrieval --modes bm25 --out-dir runs   # what CI gates on (no models)
 uv run bench copilot-retrieval --out-dir runs                # all four modes (needs the index)
 uv run bench copilot-answers --limit 10                      # judged answers; skips without ANTHROPIC_API_KEY
+uv run pagerless-triage mcp --scenario checkout-pool-exhaustion   # MCP server, simulator backend
+docker compose -f deploy/docker-compose.yml up -d --build checkout prometheus alertmanager triage   # live demo
+uv run pagerless-demo inject pool && curl -s localhost:8080/incidents   # alert arrives in ~45 s
+uv run pagerless-demo replay deploy/demo/alerts/checkout-pool-exhausted.json
 docker compose -f deploy/docker-compose.yml up -d phoenix otel-collector   # traces; add prometheus grafana for the dashboard
 OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uv run python -m pagerless_copilot ask "..."   # one trace, id printed
 ```
