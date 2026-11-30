@@ -17,10 +17,11 @@ from pathlib import Path
 from pagerless_bench.judge import GeneratedAnswer, JudgeVerdict, RetrievedChunk, judge_answer
 from pagerless_bench.runner import RunReport, percentile
 from pagerless_bench.schema import GoldenItem
-from pagerless_copilot.answer import AnswerConfig, answer_question
+from pagerless_copilot.answer import AnswerConfig, AnswerTrace, answer_question
 from pagerless_copilot.retrieval.pipeline import Retriever
 from pagerless_copilot.retrieval.types import Mode, ScoredChunk
 from pagerless_core import ChatMessage, Completion, ModelClient, Role
+from pagerless_core.tracing import span
 
 DEPTH = 30
 """Chunks requested per query; matches Copilot's candidate count."""
@@ -132,6 +133,15 @@ def load_checkpoint(path: Path, run_id: str) -> dict[str, dict[str, object]]:
     return {str(r["id"]): r for r in rows if r.get("run_id") == run_id}
 
 
+def _generated(item_id: str, trace: AnswerTrace) -> GeneratedAnswer:
+    return GeneratedAnswer(
+        item_id=item_id,
+        answer=trace.answer.answer,
+        contexts=[RetrievedChunk(h.chunk.doc_id, h.chunk.text) for h in trace.retrieval.hits],
+        cited_doc_ids=[c.doc_id for c in trace.answer.citations],
+    )
+
+
 def run_answer_eval(
     items: Sequence[GoldenItem],
     retriever: Retriever,
@@ -158,16 +168,11 @@ def run_answer_eval(
         if item.id in done:
             per_item.append(done[item.id])
             continue
-        result = retriever.retrieve(item.question, Mode.HYBRID_RERANK)
-        trace = answer_question(item.question, result, answer_client, answer_config)
-        gen = GeneratedAnswer(
-            item_id=item.id,
-            answer=trace.answer.answer,
-            contexts=[RetrievedChunk(h.chunk.doc_id, h.chunk.text) for h in result.hits],
-            cited_doc_ids=[c.doc_id for c in trace.answer.citations],
-        )
-        n_judged = len(judge.completions)
-        verdict: JudgeVerdict = judge_answer(judge, item, gen)
+        with span("bench.copilot_item", attrs={"pagerless.item_id": item.id}):
+            result = retriever.retrieve(item.question, Mode.HYBRID_RERANK)
+            trace = answer_question(item.question, result, answer_client, answer_config)
+            n_judged = len(judge.completions)
+            verdict: JudgeVerdict = judge_answer(judge, item, _generated(item.id, trace))
         judge_calls = judge.completions[n_judged:]
         row: dict[str, object] = {
             "run_id": run_id,

@@ -18,3 +18,8 @@ scrape_configs:
       - targets: ["checkout:8000"]
         labels:
           service: checkout
+
+  - job_name: otel-collector # Pagerless stage metrics, derived from spans (core/tracing.py)
+    honor_labels: true # keep job=<service name> from the collector
+    static_configs:
+      - targets: ["otel-collector:8889"]

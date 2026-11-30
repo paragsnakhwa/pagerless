@@ -227,9 +227,47 @@ Judge metrics measure the answer (is it faithful, correct, cited properly?) but 
 and are noisy. You need both: a good answer from bad retrieval is luck.
 
 ### Q: How do you trace a request?
-OpenTelemetry spans with GenAI attributes (model, tokens, cost) from every service into
-Jaeger. Eval traffic and live traffic go through the same gateway and produce the same
-spans, so one trace covers alert to approval. **TBD** (week 4).
+Every request or incident is one OpenTelemetry trace: a tree of spans, one per step.
+For Copilot that is `copilot.ask` → `copilot.retrieve` (with `bm25`, `dense`, `fuse`,
+`rerank` underneath) → `copilot.answer` → `chat copilot-answer`. Each span carries what
+you'd want at 3 AM: which chunks a stage picked and their scores, whether we abstained and
+why, which model served the call, tokens, and cost. Later parts attach to the same tree:
+spans nest through OTel's context in one process, and across processes (webhook → MCP
+server → Gateway) I pass the W3C `traceparent` header. Services send OTLP to one collector,
+which forwards traces to Arize Phoenix and metrics to Prometheus for Grafana
+([ADR 0006](adr/0006-tracing-and-dashboards.md)).
+
+### Q: Why Phoenix and not just Jaeger?
+Both read the same OTLP spans, so it's a viewer choice, not a code choice. Phoenix
+understands LLM spans: it shows the model, token counts and retrieved documents natively,
+which Jaeger shows as plain key-value pairs. Jaeger is lighter (about 100 MB vs 480 MB) and
+stays as a one-variable fallback. I emit the standard GenAI attribute names plus a few
+OpenInference duplicates so Phoenix renders them without a mapping layer.
+
+### Q: What does tracing cost?
+I measured it on the 80 golden questions. The SDK costs about 0.07 ms per span: BM25 goes
+from 0.16 to 0.30 ms for two spans, and it's invisible next to a 1.1 s rerank. The
+surprise was tail latency: with Phoenix and the collector on the same 4 CPU cores, hybrid
+p95 went from about 30 ms to 44–74 ms. An empty sink instead of Phoenix kept p95 at 32 ms,
+and limiting torch to 3 threads also fixed it, so the cause was the trace backend competing
+with the embedder's thread pool for cores, not the instrumentation. In production the
+backend runs elsewhere; on my laptop I stop it before benchmarking.
+
+### Q: How do you get dashboards from traces?
+A small span processor turns finished spans into metrics: a latency histogram per stage,
+requests per root span, cost, tokens, and model calls by cache hit. So services only write
+spans. I didn't use the collector's spanmetrics connector because it can't sum an attribute
+like cost. Two details made the numbers honest: CLI runs are short-lived, so metrics are
+deltas that the collector adds into one series; and the stat panels use Prometheus'
+`anchored` range selector so "6 requests" means six, not an extrapolated 7.3. The default
+histogram buckets jump from 1 s to 2.5 s and reported a 1.1 s rerank as 2.4 s at p95, so I
+set buckets that match our stages.
+
+### Q: How do you avoid reporting a cost you don't know?
+Cost is computed from list prices only for models in the price table; for anything else
+(a stub, an unknown model) the attribute is left out rather than set to 0, and the Grafana
+panel says "No priced model calls". Prompt text isn't recorded either: the GenAI
+conventions make content capture opt-in, and runbook text plus alert text can be sensitive.
 
 ### Q: Judge cost per full run, wall time, run-to-run spread?
 Retrieval: a full four-config run takes about 110 s on 4 CPU cores (almost all reranking),
@@ -537,7 +575,12 @@ Short definitions in plain words. Say the plain version first in an interview, t
 | **Circuit breaker** | Stop calling a failing backend for a while instead of piling on retries. |
 | **Fallback chain** | Ordered list of backends to try when one fails. |
 | **OpenTelemetry (OTel)** | Standard for traces and metrics; a span is one timed step of a request. |
+| **Span / trace** | A span is one timed step (with attributes); a trace is the tree of spans for one request. |
 | **Jaeger** | A tool to store and view traces. |
+| **Arize Phoenix** | An open-source trace viewer that understands LLM calls (tokens, model, retrieved documents). |
+| **OTel Collector** | A small service that receives telemetry and forwards it to backends (Phoenix, Prometheus). |
+| **Prometheus / Grafana** | Prometheus stores numeric metrics over time; Grafana draws dashboards from them. |
+| **traceparent** | The W3C HTTP header that carries the trace id so another service can continue the same trace. |
 | **HPA** | Kubernetes Horizontal Pod Autoscaler: adds or removes replicas based on load. |
 | **kind / Helm** | Kubernetes in Docker on a laptop / a package manager for Kubernetes apps. |
 | **RBAC** | Role-based access control: what a service account is allowed to do. |
