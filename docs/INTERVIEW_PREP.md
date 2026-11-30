@@ -401,7 +401,7 @@ the labeler, and I report the label error rate. **TBD**.
 
 ## 5. Gateway (serving, routing, caching, limits)
 
-Source: [PLAN.md → Gateway](PLAN.md#5-gateway--serving-routing-caching-and-limits). Results **TBD** (week 3–4).
+Source: [PLAN.md → Gateway](PLAN.md#5-gateway--serving-routing-caching-and-limits). Source: [Gateway README](../packages/gateway/README.md), [ADR 0007](adr/0007-gateway-design.md). Built and measured against stub backends; vLLM load test still **TBD**.
 
 ### Q: Why a gateway at all?
 So no service talks to a model directly. Routing, caching, rate limits, fallback and
@@ -417,21 +417,43 @@ semantic cache are the backend patterns ML-infra roles ask about.
 ### Q: How does fallback work?
 A route maps a logical name to a chain (local model → frontier). On timeout or error it
 moves to the next backend; a circuit breaker stops sending traffic to a backend that keeps
-failing and probes it later. Failover time when a backend is killed: **TBD**.
+failing and probes it later. Measured with the cheap backend killed for 18 s (16 clients,
+slow failures): 0% errors with fallback, 100% without. The breaker cut calls to the dead
+backend from 96 to 18 and p50 from 3.2 s to 2.3 s; traffic returned 2.8 s after restore.
 
 ### Q: Semantic cache: what's the risk?
 A false hit: two prompts that are close in embedding space but need different answers
 ("restart pod A" vs "restart pod B"). Mitigations: a similarity threshold, keying by model
-and system-prompt hash, a TTL, and measuring the false-hit rate with Bench. Hit rate,
-false-hit rate, $ saved: **TBD**.
+and system-prompt hash, a TTL, and measuring the false-hit rate. I swept the threshold on 80 real questions with 80 paraphrases
+and 80 near-misses: at 0.92, 47.5% of paraphrases hit and 1.3% of near-misses falsely hit
+(1 of 80, so wide error bars); at 0.88 it is 72.5% and 5%. I took the safe end. On mixed
+traffic it cut cost per 1k requests by 37 to 52%, only 1 to 6 points more than exact-match
+alone. A miss costs +25 ms. The known hazard: a long retrieved context shared by two
+different questions in one prompt.
 
 ### Q: Why rate-limit by tokens, not requests?
 Cost and GPU load scale with tokens. One request with a 30k-token prompt costs as much as
-hundreds of short ones. Token bucket per client in Redis, plus a per-request cost budget.
+hundreds of short ones. Token bucket per client (in memory today; Redis is needed once there
+are several replicas), reserved at prompt + max_tokens and refunded on completion, plus a
+per-request cost cap. With a greedy client flooding a 4-slot backend, the polite client's p50
+fell from 2.4 s to 0.9 s.
 
 ### Q: What did the load test show?
 Locust or k6 against vLLM on a rented GPU and llama.cpp on the Mac, cache on and off:
-throughput, time to first token p50/p95, p99 latency, error rate at saturation. **TBD**.
+throughput, time to first token p50/p95, p99 latency, error rate at saturation: **TBD**
+(GPU day). What exists: stub-backend runs of each feature, a real 4-call Gemini smoke test,
+and Gateway overhead of +3 ms p50. Free-tier quotas (about 20 requests a day per model) made a
+real-provider load test impossible, so I say so and use stubs.
+
+### Q: How does routing choose a model, and is it any good?
+By task (route table) or by size (`auto`: long prompts or long conversations go to the
+frontier chain). On a 70/30 short/long mix it cut cost per 1k requests from $2.59 to $1.56
+and p50 from 2.2 s to 0.9 s. Quality of the cheap answers is **not measured**; I'd score it
+with Bench before trusting it.
+
+### Q: What would you change to run several Gateway replicas?
+The cache and limiter live in process memory, so each replica has its own. Move buckets to
+Redis (atomic Lua script) and the cache to Redis Stack vector search. About 4 to 6 hours.
 
 ### Q: vLLM vs llama.cpp?
 llama.cpp runs a 4-bit model on a Mac CPU/Metal for day-to-day use. vLLM is built for

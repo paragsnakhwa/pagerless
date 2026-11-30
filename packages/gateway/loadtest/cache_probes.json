@@ -1,0 +1,482 @@
+[
+ {
+  "id": "rl-helm-wedged",
+  "question": "A Helm deploy fails right away saying another operation is still in progress on the release. How do I get the release unstuck?",
+  "paraphrase": "I'm receiving an error from Helm that an installation operation is still active; what command do I use to clear this blocking state?",
+  "near_miss": "A Helm deploy failed because of a chart validation error. How do I debug the chart syntax before retrying?"
+ },
+ {
+  "id": "rl-patroni-drain",
+  "question": "How do I take one misbehaving Patroni replica out of service without just scaling the cluster down?",
+  "paraphrase": "What is the procedure for pausing or isolating a specific Patroni replica while keeping the cluster size the same?",
+  "near_miss": "How do I safely upgrade the Postgres version of a single Patroni replica without causing downtime for the primary?"
+ },
+ {
+  "id": "rl-pg-trace-txn",
+  "question": "An alert says a Postgres transaction has been open for ages. How do I work out which application process and user is holding it?",
+  "paraphrase": "I have a long-running transaction alert; what Postgres queries can identify the PID, user, and application associated with that transaction?",
+  "near_miss": "How do I kill all idle Postgres connections to free up space in the connection pool?"
+ },
+ {
+  "id": "rl-xid-first-step",
+  "question": "We are getting close to Postgres transaction ID exhaustion. What should I do first?",
+  "paraphrase": "We are approaching the transaction ID wraparound threshold; what are the immediate mitigation steps required?",
+  "near_miss": "Our Postgres database is running out of disk space due to bloat. How do I prioritize which tables to vacuum?"
+ },
+ {
+  "id": "rl-pv-grow",
+  "question": "A Kubernetes persistent volume is close to full. What are my options to get more room?",
+  "paraphrase": "What strategies are available to expand or reclaim space for a Kubernetes persistent volume that is reaching capacity?",
+  "near_miss": "How do I move a Kubernetes persistent volume from one storage class to another without losing the data?"
+ },
+ {
+  "id": "rl-cpu-throttle-limits",
+  "question": "The CPU throttling alert fired for a container. Should I just raise its CPU limit?",
+  "paraphrase": "Is increasing CPU limits the correct approach to resolve a CPU throttling alert in Kubernetes, or should I be looking for other root causes?",
+  "near_miss": "How do I determine if a container is experiencing CPU throttling vs. memory pressure?"
+ },
+ {
+  "id": "rl-node-check",
+  "question": "One of our cluster's machines is flagged as not ready. How do I find out why?",
+  "paraphrase": "When a node is reported as 'NotReady' in the Kubernetes cluster, what commands or logs should I inspect to diagnose the failure?",
+  "near_miss": "How do I gracefully drain a node that is reporting 'NotReady' to migrate its workloads elsewhere?"
+ },
+ {
+  "id": "rl-readiness-probe",
+  "question": "How do I debug a container that is running but never passes its readiness check?",
+  "paraphrase": "What troubleshooting steps can I take to diagnose why a Kubernetes pod is starting but failing its readiness probes?",
+  "near_miss": "How do I troubleshoot a pod that is failing its *liveness* probe and continuously restarting?"
+ },
+ {
+  "id": "rl-redis-failover",
+  "question": "How does high availability work for Redis at GitLab, and what happens when a Redis node dies?",
+  "paraphrase": "Could you explain the high availability architecture for Redis and the failover behavior if a node becomes unresponsive?",
+  "near_miss": "What are the configuration differences between Redis Sentinel and Redis Cluster in a GitLab environment?"
+ },
+ {
+  "id": "rl-sidekiq-purge-user",
+  "question": "One user's activity flooded Sidekiq with jobs. How do I remove just their queued jobs?",
+  "paraphrase": "A single user is spamming the Sidekiq queue; what is the procedure to clear only that specific user's pending jobs?",
+  "near_miss": "How do I temporarily throttle the rate at which Sidekiq processes jobs for a specific user to prevent queue buildup?"
+ },
+ {
+  "id": "rl-gitaly-first",
+  "question": "The Gitaly is down alert fired for a file server. What do I check first?",
+  "paraphrase": "What is the initial investigation process when the 'Gitaly is down' alert triggers for a specific storage server?",
+  "near_miss": "How do I migrate a repository from one Gitaly node to another without downtime?"
+ },
+ {
+  "id": "rl-pgbouncer-pool",
+  "question": "Background job processes are using most of their PgBouncer connections. How do I troubleshoot that?",
+  "paraphrase": "How can I debug and identify why background workers are consuming an excessive number of PgBouncer connections?",
+  "near_miss": "How do I increase the maximum allowed connection count in PgBouncer to handle higher background job throughput?"
+ },
+ {
+  "id": "rl-no-leader",
+  "question": "Our Postgres cluster has no leader and the primary can't be reached over SSH. Should I fail over straight away?",
+  "paraphrase": "If the Postgres primary is unreachable via SSH and there is no leader, what are the criteria for initiating a manual failover?",
+  "near_miss": "How do I manually re-promote a former primary that has come back online after an automated failover?"
+ },
+ {
+  "id": "rl-node-disk-cause",
+  "question": "A node's disk is predicted to fill within four hours. What usually eats node disk on Kubernetes and how do I clean it up?",
+  "paraphrase": "When a node disk is filling up rapidly in Kubernetes, what are the common sources of data accumulation and how do I safely purge them?",
+  "near_miss": "How do I permanently expand the disk size of a Kubernetes node in a cloud environment?"
+ },
+ {
+  "id": "rl-etcd-health",
+  "question": "How do I check whether the members of an etcd cluster are healthy?",
+  "paraphrase": "What are the standard diagnostic commands to verify the health status of an etcd cluster's members?",
+  "near_miss": "How do I recover an etcd cluster if the majority of its members have failed?"
+ },
+ {
+  "id": "rl-crashloop-impact",
+  "question": "What is the impact on a service when one of its pods is crash looping?",
+  "paraphrase": "What are the service-level consequences when an individual pod enters a crash loop state?",
+  "near_miss": "How do I configure Kubernetes to notify me via Slack as soon as a pod enters a crash loop?"
+ },
+ {
+  "id": "rl-es-ilm",
+  "question": "How do I find out which lifecycle policy an Elasticsearch index is using?",
+  "paraphrase": "Which API calls or tools can I use to determine the specific Index Lifecycle Management (ILM) policy applied to an Elasticsearch index?",
+  "near_miss": "How do I change the rollover frequency of an Elasticsearch index that is already governed by an ILM policy?"
+ },
+ {
+  "id": "rl-helm-after",
+  "question": "After I recover a stuck Helm release, what follow-up steps should I take?",
+  "paraphrase": "Following the resolution of a blocked Helm release, what post-incident checks or cleanups are recommended?",
+  "near_miss": "How do I perform a rollback of a Helm release to the previous known-good state?"
+ },
+ {
+  "id": "rl-redis-slow-cmd",
+  "question": "Why can a single slow command hurt everyone using our Redis instance?",
+  "paraphrase": "What is the mechanism by which a slow-running command impacts overall latency for other clients using the same Redis instance?",
+  "near_miss": "How do I identify and terminate the specific slow query that is causing high latency in Redis?"
+ },
+ {
+  "id": "rl-replicas-short",
+  "question": "A deployment has stayed below its declared replica count for a while. How do I investigate?",
+  "paraphrase": "What troubleshooting steps should I follow when a Kubernetes deployment fails to scale up to the desired number of replicas?",
+  "near_miss": "How do I configure Horizontal Pod Autoscaling (HPA) for a deployment that is struggling to maintain its replica count?"
+ },
+ {
+  "id": "pf-matrix-restore-size",
+  "question": "How large was the dataset Matrix.org had to restore from S3 after their September 2025 database failure, and how long was the homeserver down?",
+  "paraphrase": "What was the size of the S3 dataset Matrix.org needed to restore following their September 2025 database crash, and what was the total duration of the homeserver outage?",
+  "near_miss": "What was the root cause of the September 2025 Matrix.org database failure, and which specific database engine were they using at the time?"
+ },
+ {
+  "id": "pf-matrix-corruption-error",
+  "question": "What cryptic error did matrix.org users see when rooms broke because of database corruption?",
+  "paraphrase": "When room functionality failed due to database corruption, what specific confusing error message were Matrix.org users encountering?",
+  "near_miss": "How many Matrix.org users were impacted by the room corruption incident, and was it a global or localized issue?"
+ },
+ {
+  "id": "pf-binder-504",
+  "question": "In late September 2017, what was failing on mybinder.org: builds or launches?",
+  "paraphrase": "Regarding the issues on mybinder.org in late September 2017, was the problem related to the building of containers or the launching of sessions?",
+  "near_miss": "Who was primarily responsible for the mybinder.org downtime in late September 2017, and which cloud provider hosted their infrastructure?"
+ },
+ {
+  "id": "pf-binder-culler",
+  "question": "An April 2018 JupyterHub upgrade on Binder caused periodic outages. What two changes were to blame?",
+  "paraphrase": "What were the two specific modifications identified as the root cause of the intermittent outages following the Binder JupyterHub upgrade in April 2018?",
+  "near_miss": "How long did the Binder JupyterHub outage in April 2018 last, and were the changes rolled back or patched in place?"
+ },
+ {
+  "id": "pf-binder-nologs",
+  "question": "How did the Binder team fix kubectl logs failing with 'No SSH tunnels currently open'?",
+  "paraphrase": "What steps did the Binder team take to resolve the 'No SSH tunnels currently open' error that was preventing access to kubectl logs?",
+  "near_miss": "Why did the Binder team use kubectl logs in the first place, and what other logging methods were available to them?"
+ },
+ {
+  "id": "pf-crates-squat",
+  "question": "On crates.io in 2018, an account named after the registry uploaded lots of packages with short names. What happened?",
+  "paraphrase": "Can you describe the sequence of events when a user with a registry-like name flooded crates.io with short-named packages in 2018?",
+  "near_miss": "What policies did crates.io implement immediately following the 2018 short-name package incident to prevent a recurrence?"
+ },
+ {
+  "id": "pf-crates-index-push",
+  "question": "Why did a crate not show up in the crates.io index for over ten minutes after upload in February 2020?",
+  "paraphrase": "In February 2020, what caused the delay of over ten minutes before a newly uploaded crate appeared in the crates.io index?",
+  "near_miss": "What was the total number of crates affected by the index update delay in February 2020?"
+ },
+ {
+  "id": "pf-rustup-fmt",
+  "question": "What did the Rustup 1.24.0 release break and how long were CI jobs affected?",
+  "paraphrase": "What functionality was impacted by the Rustup 1.24.0 release, and what was the total timeframe that CI environments were disrupted?",
+  "near_miss": "Was the Rustup 1.24.0 regression primarily affecting Linux, macOS, or Windows build pipelines?"
+ },
+ {
+  "id": "pf-cargo-serde",
+  "question": "Which popular crate's dependents almost became unbuildable because of a Cargo change in 2022?",
+  "paraphrase": "Due to a Cargo modification in 2022, which widely used crate was nearly rendered impossible to build for its downstream users?",
+  "near_miss": "How did the Cargo team revert the breaking change in 2022, and what was the impact on developer productivity?"
+ },
+ {
+  "id": "pf-papal-traffic",
+  "question": "How much traffic did Wikipedia see during the May 2025 papal announcement?",
+  "paraphrase": "During the papal announcement in May 2025, how much web traffic volume did Wikipedia experience?",
+  "near_miss": "Which specific Wikipedia data centers handled the majority of the traffic load during the May 2025 papal announcement?"
+ },
+ {
+  "id": "pf-wp-redirect",
+  "question": "Why did www.wikipedia.org end up redirecting to itself in February 2025, and why did the outage creep in slowly?",
+  "paraphrase": "Why did www.wikipedia.org experience a slow-creeping self-redirection loop in February 2025, and what made the failure pattern gradual?",
+  "near_miss": "What was the user-facing impact of the February 2025 self-redirection issue, and how many unique visitors were unable to access the site?"
+ },
+ {
+  "id": "pf-cloudvps-dhcp",
+  "question": "Why did Cloud VPS virtual machines gradually lose network access in September 2023?",
+  "paraphrase": "What was the reason behind the gradual loss of network connectivity experienced by Cloud VPS virtual machines in September 2023?",
+  "near_miss": "How many Cloud VPS virtual machines were taken offline by the September 2023 network failure, and were they recovered manually?"
+ },
+ {
+  "id": "pf-gitlab-restore",
+  "question": "How did Wikimedia lose two hours of GitLab data in February 2023?",
+  "paraphrase": "Can you explain how Wikimedia encountered a data loss incident resulting in two hours of missing GitLab history in February 2023?",
+  "near_miss": "Was the GitLab data loss in February 2023 recoverable from backups, or was that history permanently erased?"
+ },
+ {
+  "id": "pf-s6-dimm",
+  "question": "What hardware problem took down the s6 database master in October 2022, and what did the team do?",
+  "paraphrase": "What specific hardware failure triggered the s6 database master outage in October 2022, and what mitigation steps did the engineering team perform?",
+  "near_miss": "How long was the s6 database master offline during the October 2022 incident, and what was the primary service impacted by the downtime?"
+ },
+ {
+  "id": "pf-kyverno",
+  "question": "What made the Toolforge Kubernetes API unresponsive in June 2024?",
+  "paraphrase": "What was the root cause behind the June 2024 unresponsiveness of the Toolforge Kubernetes API?",
+  "near_miss": "What impact did the Toolforge Kubernetes API outage have on the availability of tools hosted on the platform?"
+ },
+ {
+  "id": "pf-sessionstore-wipe",
+  "question": "Why was Wikimedia's session storage down on 31 March 2025 and how was it restored?",
+  "paraphrase": "Why did Wikimedia experience a failure of session storage on March 31, 2025, and what were the recovery procedures used?",
+  "near_miss": "Were users logged out of their Wikimedia accounts during the March 31, 2025 session storage outage?"
+ },
+ {
+  "id": "pf-gerrit-upgrade",
+  "question": "After the Gerrit 3.5 upgrade, why could nobody comment or vote?",
+  "paraphrase": "Following the deployment of Gerrit 3.5, what caused the inability for users to perform voting or commenting actions?",
+  "near_miss": "How many hours did the Gerrit 3.5 outage last, and did it require a rollback to the previous version?"
+ },
+ {
+  "id": "pf-hotlink",
+  "question": "What saturated network links in the eqsin data center at the end of May 2024?",
+  "paraphrase": "What event at the end of May 2024 resulted in the saturation of network links located in the eqsin data center?",
+  "near_miss": "Which services were most significantly affected by the eqsin network link saturation at the end of May 2024?"
+ },
+ {
+  "id": "pf-prom-wal",
+  "question": "Why wouldn't Prometheus start in ulsfo and eqsin after an OS upgrade in May 2023?",
+  "paraphrase": "Following an OS update in May 2023, what prevented the Prometheus service from booting up within the ulsfo and eqsin regions?",
+  "near_miss": "What were the immediate effects on monitoring and alerting while Prometheus was down in ulsfo and eqsin?"
+ },
+ {
+  "id": "pf-mwk8s-cert",
+  "question": "What caused MediaWiki on Kubernetes to serve the wrong TLS certificate in August 2023?",
+  "paraphrase": "In August 2023, what issue led MediaWiki running on Kubernetes to erroneously serve an incorrect TLS certificate?",
+  "near_miss": "How did the team detect that the wrong TLS certificate was being served by MediaWiki in August 2023?"
+ },
+ {
+  "id": "sc-php-fpm-idle",
+  "question": "Alert: 'MediaWiki servers are running out of idle PHP-FPM workers in api_appserver'. What has caused this in the past?",
+  "paraphrase": "We are getting alerts about `api_appserver` running low on available PHP-FPM workers; what historical incidents explain this behavior?",
+  "near_miss": "What are the configuration parameters for tuning the number of PHP-FPM processes on `api_appserver`?"
+ },
+ {
+  "id": "sc-extension1-overload",
+  "question": "Errors say database servers in extension1 are overloaded and circuit breaking has been activated. What is going on?",
+  "paraphrase": "The circuit breaker is tripping for `extension1` database servers due to overload; what is the root cause of this overload?",
+  "near_miss": "How do I manually reset the circuit breaker status for `extension1` database servers?"
+ },
+ {
+  "id": "sc-launch-too-long",
+  "question": "Notebook launches fail with 'took too long to launch' and the cluster sits at its autoscaling ceiling. What could cause that?",
+  "paraphrase": "What are the common reasons for cluster autoscaling hitting its limit while notebook launches fail with timeout errors?",
+  "near_miss": "What are the steps to increase the maximum autoscaling ceiling for the notebook cluster?"
+ },
+ {
+  "id": "sc-master-not-discovered",
+  "question": "Search requests return 503 'master not discovered exception'. What has caused this before?",
+  "paraphrase": "Search is throwing 503 errors citing 'master not discovered exception'; what previous incidents involved this error?",
+  "near_miss": "What is the recommended procedure to manually elect a new master node for the search cluster?"
+ },
+ {
+  "id": "sc-local-quorum",
+  "question": "Our session service can't reach LOCAL_QUORUM after a Cassandra node rejoined the cluster, even though Cassandra says it is healthy. Why?",
+  "paraphrase": "Why is the session service failing to achieve LOCAL_QUORUM following a Cassandra node rejoin, despite the node reporting as healthy?",
+  "near_miss": "How do I verify the current consistency level configuration for the session service's Cassandra connection?"
+ },
+ {
+  "id": "sc-redis-max-clients",
+  "question": "Redis is refusing new connections with 'max number of clients reached'. What happened when we saw this before?",
+  "paraphrase": "What historical events caused Redis to hit its client connection limit and start refusing new requests?",
+  "near_miss": "How do I identify which specific clients are consuming the most connections on the Redis instance?"
+ },
+ {
+  "id": "sc-wdqs-deadlock",
+  "question": "Every Wikidata Query Service host in a pool is deadlocked and queries return 500. What is the likely cause?",
+  "paraphrase": "What is the typical root cause when all Wikidata Query Service hosts experience deadlocks leading to 500 errors?",
+  "near_miss": "How can I flush the query cache for the Wikidata Query Service to clear potential pending operations?"
+ },
+ {
+  "id": "sc-terminating-pods",
+  "question": "Pods are stuck in Terminating and ContainerCreating, there are mount errors, and the hub keeps timing out. What fixed this in a past incident?",
+  "paraphrase": "Which past remediation steps resolved incidents involving mount errors, pods stuck in Terminating/ContainerCreating, and hub timeouts?",
+  "near_miss": "How do I force delete pods that are stuck in the Terminating state?"
+ },
+ {
+  "id": "sc-flink-oom-lag",
+  "question": "A Flink job keeps restarting with task manager out-of-memory errors and a Kafka consumer lag alert is firing. Has this happened before?",
+  "paraphrase": "Have we previously encountered incidents involving Flink task manager OOM errors concurrent with Kafka consumer lag alerts?",
+  "near_miss": "What is the procedure for increasing the memory allocation for Flink task managers?"
+ },
+ {
+  "id": "sc-no-space-launches",
+  "question": "Logs are full of 'no space left on device' and launches are failing on one node. What should I check?",
+  "paraphrase": "What should I investigate when a specific node reports 'no space left on device' and prevents new launches?",
+  "near_miss": "How can I safely clear disk space on a node that is currently at 100% capacity?"
+ },
+ {
+  "id": "sc-replica-1032",
+  "question": "A MariaDB replica's SQL thread stopped with error 1032 and the public wiki replicas are lagging. What happened last time?",
+  "paraphrase": "What were the circumstances of previous incidents where public wiki replicas lagged due to a MariaDB SQL thread error 1032?",
+  "near_miss": "What command should I use to skip error 1032 and restart the MariaDB SQL thread?"
+ },
+ {
+  "id": "sc-istio-virtualservice",
+  "question": "After upgrading our Kubernetes cluster, Istio started rejecting some VirtualService definitions and model servers stopped getting traffic. Why?",
+  "paraphrase": "Why did model server traffic drop and Istio VirtualService definitions fail validation following our recent Kubernetes upgrade?",
+  "near_miss": "What is the correct syntax for updating VirtualService definitions to be compatible with the new Istio version?"
+ },
+ {
+  "id": "sc-mail-clamav",
+  "question": "Outgoing mail is queuing up and the OOM killer took out clamav. What caused this before?",
+  "paraphrase": "What previous incidents involved OOM killer termination of clamav leading to an outgoing mail queue backlog?",
+  "near_miss": "How do I restart the clamav service without impacting outgoing mail delivery?"
+ },
+ {
+  "id": "sc-temp-user",
+  "question": "Every Binder launch fails with 'failed to create temporary user'. What could be wrong?",
+  "paraphrase": "What could be causing the 'failed to create temporary user' error during Binder launches?",
+  "near_miss": "What are the permission requirements for the directory where Binder creates temporary users?"
+ },
+ {
+  "id": "sc-ceph-stall",
+  "question": "Cloud VMs hang on disk writes and there's packet loss between storage racks. What's the likely cause?",
+  "paraphrase": "What is the likely cause of storage rack packet loss combined with VM disk write hangs?",
+  "near_miss": "How can I monitor disk I/O latency across all Cloud VMs?"
+ },
+ {
+  "id": "sc-api-readonly",
+  "question": "kubectl reads work but every write is rejected after two control plane nodes went offline. What's happening?",
+  "paraphrase": "What is happening when two control plane nodes go offline and kubectl write operations fail while reads continue to succeed?",
+  "near_miss": "How do I bring the offline control plane nodes back into the cluster?"
+ },
+ {
+  "id": "mh-matrix-maintenance",
+  "question": "Two Matrix.org outages started during planned maintenance. What went wrong in each?",
+  "paraphrase": "During the maintenance window, what were the specific failures that triggered the two Matrix.org outages?",
+  "near_miss": "What is the current maintenance schedule for the Matrix.org infrastructure?"
+ },
+ {
+  "id": "mh-eqiad-lvs",
+  "question": "Wikimedia had two eqiad LVS outages in spring 2023. What did they have in common?",
+  "paraphrase": "What shared characteristics existed between the two eqiad LVS outages that occurred in early 2023?",
+  "near_miss": "What is the redundancy configuration for the eqiad LVS layer?"
+ },
+ {
+  "id": "mh-switchover",
+  "question": "Which Wikimedia incidents came from a data center switchover or switchover test going wrong, and what broke?",
+  "paraphrase": "Which incidents were triggered by failures during data center switchover tests, and what specific systems were affected?",
+  "near_miss": "What is the documented procedure for performing a successful data center switchover?"
+ },
+ {
+  "id": "mh-dimm",
+  "question": "Which incidents were caused by a failing memory module in a database host, and how were they handled?",
+  "paraphrase": "How were database host incidents involving failing memory modules resolved in the past?",
+  "near_miss": "What metrics or alerts should I look for to proactively detect a failing memory module?"
+ },
+ {
+  "id": "mh-primary-matrix",
+  "question": "Our Postgres primary has stopped responding. What does the runbook tell me to do, and what does the Matrix database failover postmortem add?",
+  "paraphrase": "According to the runbook and the Matrix database failover postmortem, what are the prescribed steps to take when the Postgres primary node becomes unresponsive?",
+  "near_miss": "How do I perform a manual switchover of the Postgres primary node for scheduled maintenance, rather than responding to an unexpected outage?"
+ },
+ {
+  "id": "mh-wdqs-bots",
+  "question": "Several WDQS outages were caused by bots or scrapers. How were they mitigated?",
+  "paraphrase": "What mitigation strategies were implemented in response to WDQS outages triggered by automated bots or web scrapers?",
+  "near_miss": "What metrics and alerts are in place to detect anomalous bot traffic on WDQS before it causes an outage?"
+ },
+ {
+  "id": "mh-disk-full",
+  "question": "Which postmortems were caused by a disk filling up, and which runbook covers predicting that on Kubernetes nodes?",
+  "paraphrase": "Which past incidents involved Kubernetes node disk pressure, and which runbook provides guidance on proactively monitoring for disk capacity issues?",
+  "near_miss": "How do I increase the disk size for existing Kubernetes persistent volumes once they have reached capacity?"
+ },
+ {
+  "id": "mh-k8s-tls",
+  "question": "Which incidents involved a misconfigured TLS certificate for a service on Kubernetes, and what exactly was wrong?",
+  "paraphrase": "Can you identify the incidents where a Kubernetes-based service failed due to TLS certificate misconfiguration and detail the specific errors encountered?",
+  "near_miss": "What is the standard procedure for rotating expired TLS certificates on our Kubernetes ingress controllers?"
+ },
+ {
+  "id": "mh-event-surges",
+  "question": "How did big public events affect Wikipedia's traffic in 2022 and 2025?",
+  "paraphrase": "How did major public events influence Wikipedia traffic patterns throughout 2022 and 2025?",
+  "near_miss": "What technical infrastructure changes were made to handle the specific traffic spikes observed during 2022 and 2025?"
+ },
+ {
+  "id": "mh-crates-abuse",
+  "question": "Two crates.io incidents involved malicious or squatting uploads. Compare them.",
+  "paraphrase": "Can you provide a comparison of the two specific crates.io incidents related to malicious package uploads or cybersquatting?",
+  "near_miss": "What preventative measures were added to the crates.io publishing pipeline following the incidents involving malicious uploads?"
+ },
+ {
+  "id": "mh-switch-bugs",
+  "question": "Which Wikimedia network outages were triggered by bugs in switch software?",
+  "paraphrase": "Which Wikimedia network-level outages were specifically identified as being caused by firmware bugs in network switches?",
+  "near_miss": "What is the current process for patching switch software firmware without causing network downtime?"
+ },
+ {
+  "id": "mh-search-decom",
+  "question": "Search indices went red after hosts were removed for decommissioning. Which incidents match, and which runbook helps with unassigned shards?",
+  "paraphrase": "Identify the incidents where search indices turned red following host decommissioning, and cite the runbook for handling unassigned shards.",
+  "near_miss": "What are the common causes for Elasticsearch shards remaining 'unassigned' besides host decommissioning?"
+ },
+ {
+  "id": "un-rabbitmq",
+  "question": "RabbitMQ put our queues into flow control and publishers are blocked. What should I do?",
+  "paraphrase": "If RabbitMQ enters flow control and starts blocking publishers, what are the immediate steps I should take to resolve it?",
+  "near_miss": "How do I tune the RabbitMQ 'high watermark' memory settings to prevent flow control from triggering too early?"
+ },
+ {
+  "id": "un-mongodb",
+  "question": "How do I repair a corrupted MongoDB WiredTiger data file after a power loss?",
+  "paraphrase": "What is the recovery procedure for a MongoDB WiredTiger data file that has been corrupted due to a sudden power failure?",
+  "near_miss": "How do I prevent MongoDB WiredTiger corruption in the event of an unclean shutdown in the future?"
+ },
+ {
+  "id": "un-cockroach",
+  "question": "CockroachDB reports unavailable ranges after we lost a node. How do I recover?",
+  "paraphrase": "Following a node failure, CockroachDB shows unavailable ranges; what is the correct process to restore cluster health?",
+  "near_miss": "How do I safely decommission a CockroachDB node that is still part of a healthy, functioning cluster?"
+ },
+ {
+  "id": "un-vault",
+  "question": "Our HashiCorp Vault came back sealed after a restart. How do we unseal it?",
+  "paraphrase": "What are the steps to unseal HashiCorp Vault if it boots up in a sealed state after a service restart?",
+  "near_miss": "How do I automate the HashiCorp Vault unsealing process so manual intervention isn't required after a restart?"
+ },
+ {
+  "id": "un-okta",
+  "question": "How do I reset a user's two-factor enrollment in Okta?",
+  "paraphrase": "What steps must I follow to reset two-factor authentication (2FA) enrollment for a user within Okta?",
+  "near_miss": "How do I change the mandatory MFA factors required for all users in the Okta organization?"
+ },
+ {
+  "id": "un-cloudfront",
+  "question": "How do I invalidate the CloudFront cache for a single path?",
+  "paraphrase": "How can I flush the CloudFront cache specifically for one particular path?",
+  "near_miss": "What is the process for performing a full invalidation of the entire CloudFront distribution cache?"
+ },
+ {
+  "id": "un-snowflake",
+  "question": "Snowflake warehouse queries are queuing; how should I scale the warehouse?",
+  "paraphrase": "If queries in my Snowflake warehouse are queuing, what is the recommended procedure for scaling the warehouse to resolve the issue?",
+  "near_miss": "How do I determine which specific queries are causing the bottleneck in my Snowflake warehouse?"
+ },
+ {
+  "id": "un-azure-iops",
+  "question": "An Azure managed disk is being throttled. How do I raise its IOPS limit?",
+  "paraphrase": "How do I increase the IOPS limit for an Azure managed disk that is currently experiencing throttling?",
+  "near_miss": "How do I identify which applications or processes are consuming the most IOPS on a specific Azure managed disk?"
+ },
+ {
+  "id": "un-dynamodb",
+  "question": "DynamoDB is throwing ProvisionedThroughputExceededException on our orders table. What now?",
+  "paraphrase": "What should be my immediate response when the orders table in DynamoDB begins returning ProvisionedThroughputExceededException?",
+  "near_miss": "How do I update the DynamoDB capacity mode from provisioned to on-demand to avoid future throughput exceptions?"
+ },
+ {
+  "id": "un-lambda",
+  "question": "Lambda cold starts are making API Gateway time out. How do I fix it?",
+  "paraphrase": "How can I mitigate Lambda cold start times that are resulting in API Gateway timeouts?",
+  "near_miss": "What are the common causes for increased latency in API Gateway that are unrelated to Lambda execution time?"
+ },
+ {
+  "id": "un-sla-credit",
+  "question": "What SLA credit do we owe enterprise customers for a two-hour outage?",
+  "paraphrase": "Based on our enterprise customer SLAs, what credit amount is due following an outage that lasted two hours?",
+  "near_miss": "What constitutes a 'qualifying outage' under our enterprise SLA terms that would trigger a credit request?"
+ },
+ {
+  "id": "un-aws-2021",
+  "question": "What was the root cause of the AWS us-east-1 outage in December 2021?",
+  "paraphrase": "What was the identified primary cause of the major AWS us-east-1 incident in December 2021?",
+  "near_miss": "What specific AWS internal services were unavailable as a result of the us-east-1 outage in December 2021?"
+ }
+]

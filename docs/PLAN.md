@@ -274,5 +274,5 @@ Fill in with real numbers as each component ships.
 - Bench (draft; kappa pending): Built an evaluation harness with an 80-item graded golden set, retrieval metrics with bootstrap confidence intervals, a claim-level LLM judge and a CI regression gate that runs in about 2 seconds with no model downloads and blocks a chunking change that cut recall@5 by 5 points; the judged run of 80 questions makes about 160 model calls and costs about $0.56 of judge tokens at list price, and a quota stop resumes from a per-item checkpoint instead of restarting.
 - Triage: _TBD_
 - Sift: _TBD_
-- Gateway: _TBD_
+- Gateway (draft; stub-backend numbers, vLLM load test pending): Built an OpenAI-compatible LLM gateway (complexity routing, semantic cache, per-client token-bucket limits, fallback with circuit breaker, OpenTelemetry spans); routing cut cost per 1k requests 40% and the cache a further 37 to 52% with 1.3% false hits at the chosen threshold on 80 real questions, adding 3 ms of overhead; fallback kept errors at 0% through a 18 s backend outage.
 - Platform / Kubernetes: _TBD_

@@ -75,6 +75,8 @@ uv run pagerless-triage mcp --scenario checkout-pool-exhaustion   # MCP server, 
 docker compose -f deploy/docker-compose.yml up -d --build checkout prometheus alertmanager triage   # live demo
 uv run pagerless-demo inject pool && curl -s localhost:8080/incidents   # alert arrives in ~45 s
 uv run pagerless-demo replay deploy/demo/alerts/checkout-pool-exhausted.json
+uv run pagerless-gateway                                      # Gateway on :8090 (needs GEMINI_API_KEY); set PAGERLESS_GATEWAY_URL to use it
+uv run python -m pagerless_gateway.loadtest routing           # stub-backend load tests: routing|cache|limits|fallback|overhead|calibrate
 docker compose -f deploy/docker-compose.yml up -d phoenix otel-collector   # traces; add prometheus grafana for the dashboard
 OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 uv run python -m pagerless_copilot ask "..."   # one trace, id printed
 ```

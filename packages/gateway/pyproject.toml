@@ -3,7 +3,21 @@ name = "pagerless-gateway"
 version = "0.1.0"
 description = "OpenAI-compatible gateway: routing, fallback, semantic cache, rate limits."
 requires-python = ">=3.12"
-dependencies = ["pagerless-core"]
+dependencies = [
+    "fastapi>=0.115",
+    "httpx>=0.29.0",
+    "numpy>=2.0",
+    "pagerless-core",
+    "pyyaml>=6.0.4",
+    "uvicorn>=0.30",
+]
+
+[project.optional-dependencies]
+# Semantic cache embeddings (bge-small via the Copilot embedder); needs torch.
+models = ["pagerless-copilot[models]"]
+
+[project.scripts]
+pagerless-gateway = "pagerless_gateway.__main__:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -14,3 +28,4 @@ packages = ["src/pagerless_gateway"]
 
 [tool.uv.sources]
 pagerless-core = { workspace = true }
+pagerless-copilot = { workspace = true }
