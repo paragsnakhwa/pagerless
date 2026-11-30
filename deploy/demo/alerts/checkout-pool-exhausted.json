@@ -1,0 +1,41 @@
+{
+    "receiver": "pagerless",
+    "status": "firing",
+    "alerts": [
+        {
+            "status": "firing",
+            "labels": {
+                "alertname": "CheckoutDBPoolSaturated",
+                "component": "db-pool",
+                "service": "checkout",
+                "severity": "critical"
+            },
+            "annotations": {
+                "description": "100% of database connections are in use.",
+                "summary": "checkout database connection pool saturated"
+            },
+            "startsAt": "2026-11-30T05:55:29.84Z",
+            "endsAt": "0001-01-01T00:00:00Z",
+            "generatorURL": "http://01ef6215777c:9090/graph?g0.expr=max+by+%28service%29+%28db_pool_connections_in_use+%2F+db_pool_size%29+%3E%3D+0.9&g0.tab=1",
+            "fingerprint": "3ab6f1eb74a7a216"
+        }
+    ],
+    "groupLabels": {
+        "alertname": "CheckoutDBPoolSaturated",
+        "service": "checkout"
+    },
+    "commonLabels": {
+        "alertname": "CheckoutDBPoolSaturated",
+        "component": "db-pool",
+        "service": "checkout",
+        "severity": "critical"
+    },
+    "commonAnnotations": {
+        "description": "100% of database connections are in use.",
+        "summary": "checkout database connection pool saturated"
+    },
+    "externalURL": "http://d1f1ab96a599:9093",
+    "version": "4",
+    "groupKey": "{}:{alertname=\"CheckoutDBPoolSaturated\", service=\"checkout\"}",
+    "truncatedAlerts": 0
+}

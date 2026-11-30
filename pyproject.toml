@@ -10,6 +10,7 @@ dependencies = [
   "pagerless-triage",
   "pagerless-sift",
   "pagerless-gateway",
+  "pagerless-demo",
 ]
 
 [dependency-groups]
@@ -18,6 +19,7 @@ dev = [
     "mypy>=1.10",
     "ruff>=0.5",
     "types-pyyaml>=6.0.12.20261122",
+    "anyio>=4.16.0",
 ]
 
 [tool.uv]
@@ -33,6 +35,7 @@ pagerless-bench = { workspace = true }
 pagerless-triage = { workspace = true }
 pagerless-sift = { workspace = true }
 pagerless-gateway = { workspace = true }
+pagerless-demo = { workspace = true }
 
 [tool.pytest.ini_options]
 testpaths = ["packages"]
@@ -41,7 +44,7 @@ addopts = "-m 'not slow' --import-mode=importlib"
 
 [tool.mypy]
 strict = true
-packages = ["pagerless_core", "pagerless_copilot.retrieval", "pagerless_copilot.answer", "pagerless_copilot.evaluate", "pagerless_bench"]
+packages = ["pagerless_core", "pagerless_copilot.retrieval", "pagerless_copilot.answer", "pagerless_copilot.evaluate", "pagerless_bench", "pagerless_triage", "pagerless_demo"]
 
 [[tool.mypy.overrides]]
 # Third-party libraries without type information.
@@ -58,4 +61,4 @@ extend-exclude = ["corpus"]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["pagerless_core", "pagerless_copilot", "pagerless_bench", "pagerless_triage", "pagerless_sift", "pagerless_gateway"]
+known-first-party = ["pagerless_core", "pagerless_copilot", "pagerless_bench", "pagerless_triage", "pagerless_sift", "pagerless_gateway", "pagerless_demo"]

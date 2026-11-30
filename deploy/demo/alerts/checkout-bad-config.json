@@ -1,0 +1,41 @@
+{
+    "receiver": "pagerless",
+    "status": "firing",
+    "alerts": [
+        {
+            "status": "firing",
+            "labels": {
+                "alertname": "CheckoutHighErrorRate",
+                "component": "api",
+                "service": "checkout",
+                "severity": "critical"
+            },
+            "annotations": {
+                "description": "61.98% of checkout requests return 5xx.",
+                "summary": "checkout error rate above 5%"
+            },
+            "startsAt": "2026-11-30T06:00:14.84Z",
+            "endsAt": "0001-01-01T00:00:00Z",
+            "generatorURL": "http://01ef6215777c:9090/graph?g0.expr=sum+by+%28service%29+%28rate%28http_requests_total%7Broute%3D%22%2Fcheckout%22%2Cstatus%3D~%225..%22%7D%5B1m%5D%29%29+%2F+sum+by+%28service%29+%28rate%28http_requests_total%7Broute%3D%22%2Fcheckout%22%7D%5B1m%5D%29%29+%3E+0.05&g0.tab=1",
+            "fingerprint": "c9e5107aa51e5cbe"
+        }
+    ],
+    "groupLabels": {
+        "alertname": "CheckoutHighErrorRate",
+        "service": "checkout"
+    },
+    "commonLabels": {
+        "alertname": "CheckoutHighErrorRate",
+        "component": "api",
+        "service": "checkout",
+        "severity": "critical"
+    },
+    "commonAnnotations": {
+        "description": "61.98% of checkout requests return 5xx.",
+        "summary": "checkout error rate above 5%"
+    },
+    "externalURL": "http://d1f1ab96a599:9093",
+    "version": "4",
+    "groupKey": "{}:{alertname=\"CheckoutHighErrorRate\", service=\"checkout\"}",
+    "truncatedAlerts": 0
+}

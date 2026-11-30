@@ -70,7 +70,7 @@ The interview demo runs a real alert end to end, not a canned script. Kept light
 3. **Fault injection:** a script that injects latency, exhausts the DB pool, or ships a bad config (a "deploy" recorded for `list_recent_deploys`).
 4. **Alertmanager** sends a webhook to a Pagerless endpoint (`POST /alerts`).
 5. The endpoint runs **Sift** (alert to `Incident`), then the **Triage agent** with its tools and Copilot, then shows the **proposal and the approval prompt** on screen. Approved actions are simulated.
-6. **Replay mode:** `pagerless replay <alert.json>` posts a recorded Alertmanager payload, so the demo works even if the live stack misbehaves. Recorded alerts double as Bench scenarios.
+6. **Replay mode:** `pagerless-demo replay <alert.json>` posts a recorded Alertmanager payload, so the demo works even if the live stack misbehaves. Recorded alerts double as Bench scenarios.
 
 Live mode reads real Prometheus metrics for this one service; the deterministic simulator stays the backend Bench scores.
 
