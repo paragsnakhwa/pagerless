@@ -1,0 +1,43 @@
+{
+    "receiver": "pagerless",
+    "status": "firing",
+    "alerts": [
+        {
+            "status": "firing",
+            "labels": {
+                "alertname": "CheckoutHighLatency",
+                "component": "api",
+                "service": "checkout",
+                "severity": "high"
+            },
+            "annotations": {
+                "description": "p95 latency is 963.3ms over the last minute.",
+                "runbook": "search_runbooks: slow requests database latency",
+                "summary": "checkout p95 latency above 500ms"
+            },
+            "startsAt": "2026-11-30T05:57:59.84Z",
+            "endsAt": "0001-01-01T00:00:00Z",
+            "generatorURL": "http://01ef6215777c:9090/graph?g0.expr=histogram_quantile%280.95%2C+sum+by+%28le%2C+service%29+%28rate%28http_request_duration_seconds_bucket%7Broute%3D%22%2Fcheckout%22%7D%5B1m%5D%29%29%29+%3E+0.5&g0.tab=1",
+            "fingerprint": "eab3797736419037"
+        }
+    ],
+    "groupLabels": {
+        "alertname": "CheckoutHighLatency",
+        "service": "checkout"
+    },
+    "commonLabels": {
+        "alertname": "CheckoutHighLatency",
+        "component": "api",
+        "service": "checkout",
+        "severity": "high"
+    },
+    "commonAnnotations": {
+        "description": "p95 latency is 963.3ms over the last minute.",
+        "runbook": "search_runbooks: slow requests database latency",
+        "summary": "checkout p95 latency above 500ms"
+    },
+    "externalURL": "http://d1f1ab96a599:9093",
+    "version": "4",
+    "groupKey": "{}:{alertname=\"CheckoutHighLatency\", service=\"checkout\"}",
+    "truncatedAlerts": 0
+}

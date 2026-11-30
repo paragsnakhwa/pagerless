@@ -1,0 +1,38 @@
+# A config deploy sets the payment timeout to 10 ms; most payment calls now time out (502).
+# Mirrors `pagerless-demo inject bad-config`. Times are minutes relative to `now`.
+id: checkout-bad-config
+description: Deploy v2 sets payment_timeout_ms from 2000 to 10; checkout returns 502 on most requests.
+now: 1796000000
+incident:
+  service: checkout
+  severity: critical
+  symptom: checkout error rate above 5%
+  error_signature: "payment gateway timeout after 10ms"
+  suspected_component: api
+  raw: '{"labels": {"alertname": "CheckoutHighErrorRate", "service": "checkout", "severity": "critical"}}'
+truth:
+  fault: bad-config
+  root_cause: >-
+    Deploy deploy-002 (config v2) changed payment_timeout_ms from 2000 to 10, so payment
+    calls time out; rolling back to v1 fixes it.
+  # Draft relevance labels for Bench; not yet reviewed by a human.
+  relevant_docs: [pm-wikimedia-unintentional-2-config-patch-without-2023-05]
+services:
+  checkout:
+    metrics:
+      request_rate: [[-30, 5.0], [-25, 5.0], [-20, 5.1], [-15, 4.9], [-10, 5.0], [-6, 5.0], [-4, 5.1], [-2, 4.9], [0, 5.0]]
+      latency_p95_ms: [[-30, 160], [-25, 158], [-20, 161], [-15, 159], [-10, 160], [-6, 62], [-4, 60], [-2, 61], [0, 60]]
+      error_rate: [[-30, 0.0], [-25, 0.0], [-20, 0.0], [-15, 0.0], [-10, 0.0], [-6, 1.0], [-4, 1.0], [-2, 1.0], [0, 1.0]]
+      db_pool_utilization: [[-30, 0.2], [-25, 0.3], [-20, 0.2], [-15, 0.2], [-10, 0.3], [-6, 0.1], [-4, 0.1], [-2, 0.1], [0, 0.1]]
+    logs:
+      - {at: -40, level: INFO, message: "checkout started, db pool size 10"}
+      - {at: -12, level: INFO, message: "POST /checkout 200 order=ord-5d10e7aa"}
+      - {at: -7, level: INFO, message: "config reloaded: version=v2 (tune payment client: payment_timeout_ms 2000 -> 10)"}
+      - {at: -6.5, level: ERROR, message: "POST /checkout 502 payment gateway timeout after 10ms (config v2: payment_timeout_ms=10)"}
+      - {at: -4, level: ERROR, message: "POST /checkout 502 payment gateway timeout after 10ms (config v2: payment_timeout_ms=10)"}
+      - {at: -1, level: ERROR, message: "POST /checkout 502 payment gateway timeout after 10ms (config v2: payment_timeout_ms=10)"}
+    deploys:
+      - {id: deploy-001, at: -2880, version: v1, author: ci-bot, description: initial release}
+      - {id: deploy-002, at: -7, version: v2, author: ci-bot, description: "tune payment client: payment_timeout_ms 2000 -> 10"}
+    pods:
+      - {name: checkout-7d9f8b6c5-x2x4p, ready: true, detail: "config v2, db pool 1/10 in use"}
