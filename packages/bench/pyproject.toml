@@ -6,6 +6,7 @@ requires-python = ">=3.12"
 dependencies = [
     "pagerless-copilot",
     "pagerless-core",
+    "pagerless-triage",
     "pydantic>=2.6",
     "pyyaml>=6.0",
 ]
@@ -23,3 +24,4 @@ packages = ["src/pagerless_bench"]
 [tool.uv.sources]
 pagerless-core = { workspace = true }
 pagerless-copilot = { workspace = true }
+pagerless-triage = { workspace = true }

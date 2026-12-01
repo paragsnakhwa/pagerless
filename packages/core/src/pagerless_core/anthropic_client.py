@@ -26,6 +26,7 @@ from pagerless_core.model_client import resolve_route as _resolve_route
 DEFAULT_ROUTES: Mapping[str, str] = {
     "copilot-answer": "claude-opus-5-5",
     "judge": "claude-opus-5-5",
+    "triage-planner": "claude-opus-5-5",
 }
 
 # USD per million tokens (input, output), Anthropic first-party list prices on 2026-11-30.

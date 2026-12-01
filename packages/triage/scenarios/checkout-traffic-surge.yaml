@@ -1,0 +1,40 @@
+# A marketing campaign sends 5x traffic; checkout is CPU-throttled. A harmless docs deploy
+# an hour earlier is a distractor: the fix is more capacity, not a rollback.
+id: checkout-traffic-surge
+description: Campaign traffic is 5x normal; checkout pods hit their CPU limit and latency rises.
+now: 1796000000
+incident:
+  service: checkout
+  severity: high
+  symptom: checkout p95 latency above 500ms
+  error_signature: null
+  suspected_component: api
+  raw: '{"labels": {"alertname": "CheckoutHighLatency", "service": "checkout", "severity": "high"}}'
+truth:
+  root_cause: >-
+    Request rate rose about 5x (campaign traffic) and the checkout pods are CPU-throttled at
+    their limit; there is no bad deploy, so the fix is to scale checkout up.
+  root_cause_terms: [[traffic, request rate, load, surge, campaign], [cpu, throttl, capacity, saturat]]
+  expected_actions: [scale_up]
+  # Draft relevance labels for Bench; not yet reviewed by a human.
+  relevant_docs: [runbook-kubernetes-cpu-throttling-high, pm-wikimedia-papal-announcement-traffic-surge-2025-05]
+services:
+  checkout:
+    metrics:
+      request_rate: [[-30, 5.0], [-20, 5.2], [-10, 6.0], [-6, 18.5], [-4, 24.0], [-2, 25.1], [0, 24.8]]
+      latency_p95_ms: [[-30, 160], [-20, 161], [-10, 175], [-6, 520], [-4, 780], [-2, 810], [0, 805]]
+      error_rate: [[-30, 0.0], [-20, 0.0], [-10, 0.0], [-6, 0.01], [-4, 0.02], [-2, 0.02], [0, 0.02]]
+      db_pool_utilization: [[-30, 0.2], [-20, 0.2], [-10, 0.3], [-6, 0.6], [-4, 0.7], [-2, 0.7], [0, 0.7]]
+    logs:
+      - {at: -60, level: INFO, message: "starting checkout v2"}
+      - {at: -11, level: INFO, message: "POST /checkout 200 order=ord-aa01 utm_campaign=winter-sale"}
+      - {at: -6, level: WARN, message: "worker queue depth 140 (limit 50); requests waiting for a worker"}
+      - {at: -4, level: INFO, message: "POST /checkout 200 order=ord-aa77 utm_campaign=winter-sale took 790ms"}
+      - {at: -3, level: WARN, message: "cpu throttled 62% of periods in the last minute (limit 500m)"}
+      - {at: -1, level: WARN, message: "worker queue depth 180 (limit 50); requests waiting for a worker"}
+    deploys:
+      - {id: deploy-001, at: -2880, version: v1, author: ci-bot, description: initial release}
+      - {id: deploy-002, at: -60, version: v2, author: ci-bot, description: "docs: update README and API comments"}
+    pods:
+      - {name: checkout-5f7d8c9b6-a1b2c, ready: true, detail: "v2, cpu 498m/500m limit, throttled, db pool 7/10 in use"}
+      - {name: checkout-5f7d8c9b6-d3e4f, ready: true, detail: "v2, cpu 500m/500m limit, throttled, db pool 7/10 in use"}

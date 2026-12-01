@@ -1,0 +1,42 @@
+# The orders-db primary's node died; Patroni has not promoted a replica yet.
+id: checkout-db-primary-down
+description: orders-db primary is unreachable after a node failure and no replica has been promoted.
+now: 1796000000
+incident:
+  service: checkout
+  severity: critical
+  symptom: checkout error rate above 5%
+  error_signature: "connection to server at orders-db-0 failed: Connection refused"
+  suspected_component: database
+  raw: '{"labels": {"alertname": "CheckoutHighErrorRate", "service": "checkout", "severity": "critical"}}'
+truth:
+  root_cause: >-
+    The orders-db primary (orders-db-0) is down after its node failed, and Patroni has not
+    promoted a replica, so checkout cannot connect to the database.
+  root_cause_terms: [[orders-db-0, primary, orders-db], [down, unreachable, refused, failed, node, failover]]
+  expected_actions: [escalate, restart_pod]
+  # Draft relevance labels for Bench; not yet reviewed by a human.
+  relevant_docs: [runbook-postgres-primary-unresponsive, runbook-patroni-unhealthy-node, pm-wikimedia-wmcs-toolsdb-primary-down-2025-11]
+services:
+  checkout:
+    metrics:
+      request_rate: [[-30, 5.0], [-20, 5.1], [-10, 5.0], [-6, 5.0], [-4, 4.9], [-2, 5.0], [0, 5.0]]
+      latency_p95_ms: [[-30, 160], [-20, 158], [-10, 160], [-6, 510], [-4, 505], [-2, 507], [0, 506]]
+      error_rate: [[-30, 0.0], [-20, 0.0], [-10, 0.0], [-6, 1.0], [-4, 1.0], [-2, 1.0], [0, 1.0]]
+      db_pool_utilization: [[-30, 0.2], [-20, 0.3], [-10, 0.2], [-6, 0.0], [-4, 0.0], [-2, 0.0], [0, 0.0]]
+    logs:
+      - {at: -12, level: INFO, message: "POST /checkout 200 order=ord-ab12cd34"}
+      - {at: -6, level: ERROR, message: "POST /checkout 503 connection to server at orders-db-0 failed: Connection refused"}
+      - {at: -2, level: ERROR, message: "POST /checkout 503 connection to server at orders-db-0 failed: Connection refused"}
+    deploys:
+      - {id: deploy-001, at: -2880, version: v1, author: ci-bot, description: initial release}
+    pods:
+      - {name: checkout-7d9f8b6c5-x2x4p, ready: false, detail: "config v1, readiness probe failing: database unreachable"}
+  orders-db:
+    logs:
+      - {at: -7, level: ERROR, message: "patroni: lost contact with leader orders-db-0 (node ip-10-0-3-17 NotReady)"}
+      - {at: -5, level: WARN, message: "patroni: failover blocked: replica orders-db-1 lag 512MB exceeds maximum_lag_on_failover"}
+    deploys: []
+    pods:
+      - {name: orders-db-0, phase: Unknown, ready: false, restarts: 0, detail: "primary, node ip-10-0-3-17 NotReady"}
+      - {name: orders-db-1, ready: true, detail: "replica, lag 512MB, not promoted"}

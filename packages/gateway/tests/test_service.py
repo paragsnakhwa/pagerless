@@ -72,6 +72,18 @@ async def test_nonzero_temperature_bypasses_the_cache() -> None:
     assert r.cache == "bypass" and stubs["small"].calls == 2
 
 
+async def test_agent_loop_conversations_bypass_the_cache() -> None:
+    gw, stubs = gateway()
+    turns = [
+        ChatMessage(role=Role.USER, content="incident: pool saturated"),
+        ChatMessage(role=Role.ASSISTANT, content='{"action": "call_tool"}'),
+        ChatMessage(role=Role.USER, content="result: pool 10/10"),
+    ]
+    await gw.complete(turns, model="judge")
+    r = await gw.complete(turns, model="judge")
+    assert r.cache == "bypass" and stubs["big"].calls == 2
+
+
 async def test_cache_disabled_in_config() -> None:
     cfg = make_config(cache=CacheSettings(enabled=False))
     gw, stubs = gateway(cfg)

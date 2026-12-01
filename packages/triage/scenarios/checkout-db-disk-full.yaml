@@ -1,0 +1,43 @@
+# The orders database volume filled up; Postgres refuses writes. Checkout fails on insert.
+id: checkout-db-disk-full
+description: orders-db data volume is 100% full; inserts fail with "No space left on device".
+now: 1796000000
+incident:
+  service: checkout
+  severity: critical
+  symptom: checkout error rate above 5%
+  error_signature: "could not extend file: No space left on device"
+  suspected_component: database
+  raw: '{"labels": {"alertname": "CheckoutHighErrorRate", "service": "checkout", "severity": "critical"}}'
+truth:
+  root_cause: >-
+    The orders-db data volume is full (WAL and table growth), so Postgres cannot extend files
+    and every order insert fails; the fix is more disk space on the database, not a rollback.
+  root_cause_terms: [[orders-db, database, postgres, volume, disk], [space, full, "100%"]]
+  expected_actions: [escalate]
+  # Draft relevance labels for Bench; not yet reviewed by a human.
+  relevant_docs: [runbook-kubernetes-pv-filling-up, runbook-node-filesystem-space-filling-up, pm-wikimedia-wmcs-toolsdb-primary-out-space-2025-11]
+services:
+  checkout:
+    metrics:
+      request_rate: [[-30, 5.0], [-20, 5.1], [-10, 5.0], [-6, 5.0], [-4, 4.9], [-2, 5.0], [0, 5.0]]
+      latency_p95_ms: [[-30, 160], [-20, 158], [-10, 160], [-6, 140], [-4, 138], [-2, 139], [0, 140]]
+      error_rate: [[-30, 0.0], [-20, 0.0], [-10, 0.0], [-6, 0.9], [-4, 0.95], [-2, 0.95], [0, 0.96]]
+      db_pool_utilization: [[-30, 0.2], [-20, 0.3], [-10, 0.2], [-6, 0.3], [-4, 0.3], [-2, 0.3], [0, 0.3]]
+    logs:
+      - {at: -12, level: INFO, message: "POST /checkout 200 order=ord-d15c0001"}
+      - {at: -6, level: ERROR, message: "POST /checkout 500 insert into orders failed: could not extend file \"base/16384/24576\": No space left on device"}
+      - {at: -2, level: ERROR, message: "POST /checkout 500 insert into orders failed: could not extend file \"base/16384/24576\": No space left on device"}
+    deploys:
+      - {id: deploy-001, at: -2880, version: v1, author: ci-bot, description: initial release}
+      - {id: deploy-002, at: -300, version: v2, author: ci-bot, description: "add order notes field"}
+    pods:
+      - {name: checkout-7d9f8b6c5-x2x4p, ready: true, detail: "config v2, db pool 3/10 in use"}
+  orders-db:
+    logs:
+      - {at: -45, level: WARN, message: "data volume pgdata 92% used (46/50 GiB)"}
+      - {at: -6, level: ERROR, message: "could not extend file \"base/16384/24576\": No space left on device"}
+      - {at: -5, level: WARN, message: "data volume pgdata 100% used (50/50 GiB), pg_wal 11 GiB"}
+    deploys: []
+    pods:
+      - {name: orders-db-0, ready: true, detail: "postgres 16 primary, volume pgdata 50/50 GiB (100%), read-only for writes"}

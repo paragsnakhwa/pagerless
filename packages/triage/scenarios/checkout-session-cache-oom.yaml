@@ -1,0 +1,44 @@
+# The Redis session cache reached maxmemory with eviction disabled; writes fail and logins
+# at checkout error out. The checkout service itself is healthy.
+id: checkout-session-cache-oom
+description: session-cache (Redis) hits maxmemory with noeviction; checkout cannot store sessions.
+now: 1796000000
+incident:
+  service: checkout
+  severity: critical
+  symptom: checkout error rate above 5%
+  error_signature: "OOM command not allowed when used memory > 'maxmemory'"
+  suspected_component: session-cache
+  raw: '{"labels": {"alertname": "CheckoutHighErrorRate", "service": "checkout", "severity": "critical"}}'
+truth:
+  root_cause: >-
+    The session-cache Redis is at maxmemory with the noeviction policy, so every write is
+    refused with an OOM error and checkout fails; checkout's own code and config are fine.
+  root_cause_terms: [[redis, session-cache, session cache], [maxmemory, memory, oom, noeviction]]
+  expected_actions: [escalate, scale_up]
+  # Draft relevance labels for Bench; not yet reviewed by a human.
+  relevant_docs: [runbook-redis-sre-survival-guide, pm-wikimedia-wmcs-toolforge-redis-refusing-connections-2024-04]
+services:
+  checkout:
+    metrics:
+      request_rate: [[-30, 5.0], [-20, 5.1], [-10, 5.0], [-6, 5.0], [-4, 4.9], [-2, 5.0], [0, 5.0]]
+      latency_p95_ms: [[-30, 160], [-20, 158], [-10, 160], [-6, 170], [-4, 168], [-2, 171], [0, 169]]
+      error_rate: [[-30, 0.0], [-20, 0.0], [-10, 0.0], [-6, 0.35], [-4, 0.41], [-2, 0.44], [0, 0.45]]
+      db_pool_utilization: [[-30, 0.2], [-20, 0.3], [-10, 0.2], [-6, 0.2], [-4, 0.2], [-2, 0.3], [0, 0.2]]
+    logs:
+      - {at: -12, level: INFO, message: "POST /checkout 200 order=ord-c0ffee01"}
+      - {at: -6, level: ERROR, message: "POST /checkout 500 session store write failed: OOM command not allowed when used memory > 'maxmemory'"}
+      - {at: -3, level: ERROR, message: "POST /checkout 500 session store write failed: OOM command not allowed when used memory > 'maxmemory'"}
+      - {at: -1, level: INFO, message: "POST /checkout 200 order=ord-c0ffee42 (existing session)"}
+    deploys:
+      - {id: deploy-001, at: -2880, version: v1, author: ci-bot, description: initial release}
+    pods:
+      - {name: checkout-7d9f8b6c5-x2x4p, ready: true, detail: "config v1, db pool 2/10 in use"}
+  session-cache:
+    logs:
+      - {at: -20, level: WARN, message: "used_memory 95% of maxmemory (2gb); maxmemory-policy noeviction"}
+      - {at: -6, level: WARN, message: "used_memory 100% of maxmemory (2gb); rejecting writes (noeviction)"}
+    deploys:
+      - {id: deploy-redis-001, at: -10080, version: "7.2", author: platform, description: "session cache, maxmemory 2gb, policy noeviction"}
+    pods:
+      - {name: session-cache-0, ready: true, detail: "redis 7.2, used_memory 2.0gb/2gb, evicted_keys 0, rejected writes rising"}
