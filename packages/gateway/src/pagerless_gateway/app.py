@@ -2,11 +2,16 @@
 
 Client identity for rate limits comes from the ``x-client-id`` header (default
 ``anonymous``). Trace context arrives as a W3C ``traceparent`` header, so the Gateway's spans
-join the caller's trace. Streaming is not implemented yet and is rejected with a 400.
+join the caller's trace.
+
+``stream: true`` returns OpenAI-style server-sent events. Rate-limit and budget errors still
+come back as plain HTTP errors (they are checked before the stream starts); a backend failure
+after that arrives as an ``error`` event, since the 200 status has already been sent.
 """
 
 from __future__ import annotations
 
+import json
 import time
 import uuid
 from collections.abc import AsyncIterator, Mapping
@@ -14,17 +19,23 @@ from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
 from fastapi import FastAPI, Header, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from pagerless_core import ChatMessage, Role
 from pagerless_core.model_client import ModelRefusedError
 from pagerless_core.tracing import continue_trace, setup_telemetry, shutdown_telemetry
 from pagerless_gateway.backends import Backend, build_backend
-from pagerless_gateway.cache import QueryEmbedder, SemanticCache
+from pagerless_gateway.cache import Cache, QueryEmbedder, RedisSemanticCache, SemanticCache
 from pagerless_gateway.config import GatewayConfig, load_config
-from pagerless_gateway.errors import AllBackendsFailedError, OverBudgetError, RateLimitedError
-from pagerless_gateway.service import Gateway
+from pagerless_gateway.errors import (
+    AllBackendsFailedError,
+    BackendError,
+    OverBudgetError,
+    RateLimitedError,
+)
+from pagerless_gateway.limiter import Buckets, RedisBuckets
+from pagerless_gateway.service import Gateway, GatewayResult
 
 
 class ChatRequest(BaseModel):
@@ -59,17 +70,33 @@ def create_app(
         used = (
             backends if backends is not None else {b.name: build_backend(b) for b in cfg.backends}
         )
-        cache = None
+        cache: Cache | None = None
+        buckets: Buckets | None = None
+        sync_redis = async_redis = None
+        if cfg.redis_url:
+            import redis
+            import redis.asyncio
+
+            sync_redis = redis.Redis.from_url(cfg.redis_url)
+            async_redis = redis.asyncio.Redis.from_url(cfg.redis_url)
+            buckets = RedisBuckets(async_redis)
         if cfg.cache.enabled:
             emb = embedder or _default_embedder()
-            cache = SemanticCache(
-                emb,
-                threshold=cfg.cache.threshold,
-                ttl_s=cfg.cache.ttl_s,
-                max_entries=cfg.cache.max_entries,
+            c = cfg.cache
+            cache = (
+                RedisSemanticCache(
+                    sync_redis, emb, threshold=c.threshold, ttl_s=c.ttl_s, max_entries=c.max_entries
+                )
+                if sync_redis is not None
+                else SemanticCache(
+                    emb, threshold=c.threshold, ttl_s=c.ttl_s, max_entries=c.max_entries
+                )
             )
-        app.state.gateway = Gateway(cfg, used, cache)
+        app.state.gateway = Gateway(cfg, used, cache, buckets=buckets)
         yield
+        if sync_redis is not None and async_redis is not None:
+            sync_redis.close()
+            await async_redis.aclose()
         shutdown_telemetry()
 
     app = FastAPI(title="Pagerless Gateway", lifespan=lifespan)
@@ -95,10 +122,10 @@ def create_app(
         x_client_id: Annotated[str, Header()] = "anonymous",
     ) -> Any:
         gw: Gateway = request.app.state.gateway
-        if body.stream:
-            return _error(400, "invalid_request", "streaming is not supported yet")
         if body.model != "auto" and body.model not in cfg.routes:
             return _error(404, "model_not_found", f"unknown model {body.model!r}")
+        if body.stream:
+            return await _stream(gw, body, dict(request.headers), x_client_id)
         with continue_trace(dict(request.headers)):
             try:
                 r = await gw.complete(
@@ -146,6 +173,80 @@ def create_app(
         }
 
     return app
+
+
+def _pagerless_block(r: GatewayResult) -> dict[str, Any]:
+    return {
+        "logical_model": r.logical_model,
+        "backend": r.backend,
+        "route": r.route_decision,
+        "cache": r.cache,
+        "cost_usd": r.completion.cost_usd,
+        "fallbacks": r.fallbacks,
+    }
+
+
+async def _stream(
+    gw: Gateway, body: ChatRequest, headers: dict[str, str], client: str
+) -> JSONResponse | StreamingResponse:
+    try:
+        adm = await gw.admit(body.messages, model=body.model, client=client,
+                             max_tokens=body.max_tokens)  # fmt: skip
+    except RateLimitedError as e:
+        retry = max(1, int(e.retry_after_s) + 1)
+        return _error(429, "rate_limited", str(e), {"retry-after": str(retry)})
+    except OverBudgetError as e:
+        return _error(400, "over_budget", str(e))
+
+    cid = f"chatcmpl-{uuid.uuid4().hex[:24]}"
+    created = int(time.time())
+
+    def chunk(delta: dict[str, str], finish: str | None = None, **extra: Any) -> str:
+        data = {
+            "id": cid,
+            "object": "chat.completion.chunk",
+            "created": created,
+            "model": body.model,
+            "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
+            **extra,
+        }
+        return f"data: {json.dumps(data)}\n\n"
+
+    async def events() -> AsyncIterator[str]:
+        # The response body runs after the handler returns, so the caller's trace context is
+        # attached here, in the task that drives the stream.
+        with continue_trace(headers):
+            first = True
+            try:
+                async for ev in gw.stream(
+                    adm, body.messages, max_tokens=body.max_tokens, temperature=body.temperature
+                ):
+                    if isinstance(ev, str):
+                        delta = {"role": Role.ASSISTANT.value, "content": ev} if first else {
+                            "content": ev}  # fmt: skip
+                        first = False
+                        yield chunk(delta)
+                        continue
+                    c = ev.completion
+                    usage = {
+                        "prompt_tokens": c.input_tokens,
+                        "completion_tokens": c.output_tokens,
+                        "total_tokens": c.input_tokens + c.output_tokens,
+                    }
+                    yield chunk({}, "stop", usage=usage, pagerless=_pagerless_block(ev))
+            except ModelRefusedError as e:
+                yield _sse_error("refused", str(e))
+            except AllBackendsFailedError as e:
+                yield _sse_error("all_backends_failed", str(e))
+            except BackendError as e:
+                yield _sse_error("backend_failed", str(e))
+            yield "data: [DONE]\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream")
+
+
+def _sse_error(kind: str, message: str) -> str:
+    return f"data: {json.dumps({'error': {'type': kind, 'message': message}})}\n\n"
 
 
 def _default_embedder() -> QueryEmbedder:

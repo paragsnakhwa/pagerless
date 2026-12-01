@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 
@@ -108,3 +110,31 @@ def test_yaml_config_is_validated(tmp_path) -> None:  # type: ignore[no-untyped-
     )
     with pytest.raises(ValueError, match="unknown backends"):
         load_config(bad)
+
+
+async def test_openai_compat_stream_parses_sse_and_usage() -> None:
+    sse = (
+        'data: {"model":"m-001","choices":[{"delta":{"role":"assistant"}}]}\n\n'
+        'data: {"choices":[{"delta":{"content":"Pool "}}]}\n\n'
+        'data: {"choices":[{"delta":{"content":"exhausted"}}]}\n\n'
+        'data: {"choices":[],"usage":{"prompt_tokens":1000000,"completion_tokens":0}}\n\n'
+        "data: [DONE]\n\n"
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent = json.loads(request.content)
+        assert sent["stream"] is True and sent["stream_options"] == {"include_usage": True}
+        return httpx.Response(200, text=sse, headers={"content-type": "text/event-stream"})
+
+    out = [p async for p in openai_backend(handler).stream(MSGS, max_tokens=10, temperature=0)]
+    assert out[:2] == ["Pool ", "exhausted"]
+    final = out[-1]
+    assert isinstance(final, Completion) and final.text == "Pool exhausted"
+    assert final.model == "m-001" and final.cost_usd == pytest.approx(1.0)
+
+
+async def test_openai_compat_stream_http_error_is_a_backend_error() -> None:
+    backend = openai_backend(lambda r: httpx.Response(503))
+    with pytest.raises(BackendError) as e:
+        [p async for p in backend.stream(MSGS, max_tokens=10, temperature=0)]
+    assert e.value.retryable

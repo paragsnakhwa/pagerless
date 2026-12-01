@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 from opentelemetry import trace
@@ -54,7 +56,6 @@ async def test_error_statuses() -> None:
     cfg = make_config(limits=LimitSettings(tokens_per_minute=60, burst_tokens=300))
     http, ctx = await make_client(cfg)
     assert (await http.post("/v1/chat/completions", json=body("x", "nope"))).status_code == 404
-    assert (await http.post("/v1/chat/completions", json=body("x", stream=True))).status_code == 400
     assert (
         await http.post("/v1/chat/completions", json={"model": "judge", "messages": []})
     ).status_code == 422
@@ -145,3 +146,43 @@ def test_gateway_model_client_roundtrip_and_errors() -> None:
     with pytest.raises(GatewayError) as e:
         client.complete(msg("slow"), model="auto")
     assert e.value.status == 429 and e.value.retry_after_s == 7.0
+
+
+def sse_events(text: str) -> list[object]:
+    lines = [ln[len("data: ") :] for ln in text.splitlines() if ln.startswith("data: ")]
+    assert lines[-1] == "[DONE]"
+    return [json.loads(ln) for ln in lines[:-1]]
+
+
+async def test_streaming_returns_openai_chunks_with_usage_and_metadata() -> None:
+    http, ctx = await make_client()
+    r = await http.post("/v1/chat/completions", json=body("hello there", stream=True))
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+    events = sse_events(r.text)
+    assert events[0]["choices"][0]["delta"]["role"] == "assistant"  # type: ignore[index]
+    text = "".join(e["choices"][0]["delta"].get("content", "") for e in events)  # type: ignore[index]
+    last = events[-1]
+    assert last["choices"][0]["finish_reason"] == "stop"  # type: ignore[index]
+    assert last["usage"]["completion_tokens"] > 0 and text  # type: ignore[index]
+    assert last["pagerless"]["backend"] == "small"  # type: ignore[index]
+    again = sse_events((await http.post("/v1/chat/completions",
+                                       json=body("hello there", stream=True))).text)  # fmt: skip
+    assert again[-1]["pagerless"]["cache"] == "hit-exact"  # type: ignore[index]
+    await ctx.__aexit__(None, None, None)
+
+
+async def test_streaming_errors() -> None:
+    cfg = make_config(limits=LimitSettings(tokens_per_minute=60, burst_tokens=300))
+    http, ctx = await make_client(cfg)
+    too_big = await http.post("/v1/chat/completions", json=body("x", stream=True, max_tokens=400))
+    assert too_big.status_code == 400  # can never fit the 300-token burst: not a 429
+    await http.post("/v1/chat/completions", json=body("x", stream=True, max_tokens=290))
+    limited = await http.post("/v1/chat/completions", json=body("y", stream=True, max_tokens=290))
+    assert limited.status_code == 429  # checked before the stream starts
+    await ctx.__aexit__(None, None, None)
+
+    http, ctx = await make_client(fail=True)
+    down = await http.post("/v1/chat/completions", json=body("x", stream=True, max_tokens=10))
+    assert down.status_code == 200  # headers are sent before the backend is called
+    assert sse_events(down.text)[-1]["error"]["type"] == "all_backends_failed"  # type: ignore[index]
+    await ctx.__aexit__(None, None, None)

@@ -20,6 +20,7 @@ dev = [
     "ruff>=0.5",
     "types-pyyaml>=6.0.12.20261122",
     "anyio>=4.16.0",
+    "fakeredis[lua]>=2.26",
 ]
 
 [tool.uv]

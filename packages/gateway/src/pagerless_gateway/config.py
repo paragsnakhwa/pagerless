@@ -59,8 +59,11 @@ class LimitSettings(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     enabled: bool = True
-    tokens_per_minute: float = 60_000
-    burst_tokens: float = 20_000
+    # Sized for an agent: a Triage incident is ~6 calls and ~10.5k tokens in ~12 s, each call
+    # reserves prompt + max_tokens up front, and Bench runs incidents back to back. The old
+    # 60k/20k (with 10 rpm) failed Triage's first run with 502s; its runs used 300k and 120 rpm.
+    tokens_per_minute: float = 300_000
+    burst_tokens: float = 100_000
     max_request_cost_usd: float | None = 0.50
     """Worst case (prompt + max_tokens at the first backend's price) one request may cost."""
 
@@ -91,6 +94,9 @@ class GatewayConfig(BaseModel):
     limits: LimitSettings = LimitSettings()
     breaker: BreakerSettings = BreakerSettings()
     auto: AutoSettings = AutoSettings()
+    redis_url: str | None = None
+    """When set (or ``PAGERLESS_REDIS_URL``), the cache and rate limits live in Redis and are
+    shared by every Gateway replica; otherwise they are in memory (one replica)."""
 
     def validate_routes(self) -> None:
         names = {b.name for b in self.backends}
@@ -118,10 +124,14 @@ def _gemini(name: str, model_id: str, rpm: float) -> BackendSpec:
 
 
 def default_config() -> GatewayConfig:
-    """Gemini free tier, plus Groq as a second provider when its key is present."""
+    """Gemini on a paid (prepaid) key, plus Groq as a second provider when its key is present.
+
+    120 requests per minute per model is well under Gemini's paid tier-1 limits and is what
+    Triage runs needed. On the free tier (10-15 rpm) set ``PAGERLESS_GATEWAY_RPM``."""
+    rpm = float(os.environ.get("PAGERLESS_GATEWAY_RPM", "120"))
     backends = [
-        _gemini("gemini-flash-lite", "gemini-3.1-flash-lite", rpm=15),
-        _gemini("gemini-flash", "gemini-3.5-flash", rpm=10),
+        _gemini("gemini-flash-lite", "gemini-3.1-flash-lite", rpm=rpm),
+        _gemini("gemini-flash", "gemini-3.5-flash", rpm=rpm),
     ]
     cheap = ["gemini-flash-lite"]
     frontier = ["gemini-flash"]
@@ -150,6 +160,7 @@ def default_config() -> GatewayConfig:
             "triage-planner": frontier,
             "sift": cheap,  # placeholder until the fine-tuned model is served
         },
+        redis_url=os.environ.get("PAGERLESS_REDIS_URL"),
     )
     cfg.validate_routes()
     return cfg
@@ -160,5 +171,7 @@ def load_config(path: Path | None = None) -> GatewayConfig:
     if path is None:
         return default_config()
     cfg = GatewayConfig.model_validate(yaml.safe_load(path.read_text()))
+    if cfg.redis_url is None and (url := os.environ.get("PAGERLESS_REDIS_URL")):
+        cfg = cfg.model_copy(update={"redis_url": url})
     cfg.validate_routes()
     return cfg

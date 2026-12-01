@@ -1,4 +1,7 @@
-"""Backends: one object per upstream model. All expose the same async ``complete``.
+"""Backends: one object per upstream model. All expose the same async ``complete`` and
+``stream``. ``stream`` yields text pieces, then one final ``Completion`` with the whole text
+and usage. Only OpenAI-compatible servers (vLLM, llama.cpp, Groq) really stream; the Gemini and
+Anthropic adapters wrap synchronous clients, so they yield the whole answer as one piece.
 
 Adapters turn each provider's failures into ``BackendError`` so the Gateway can decide
 (fall back, trip the breaker) without knowing provider details.
@@ -7,8 +10,10 @@ Adapters turn each provider's failures into ``BackendError`` so the Gateway can 
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import time
+from collections.abc import AsyncIterator
 from typing import Any, Protocol
 
 import httpx
@@ -28,6 +33,19 @@ class Backend(Protocol):
     async def complete(
         self, messages: list[ChatMessage], *, max_tokens: int, temperature: float
     ) -> Completion: ...
+
+    def stream(
+        self, messages: list[ChatMessage], *, max_tokens: int, temperature: float
+    ) -> AsyncIterator[str | Completion]: ...
+
+
+async def stream_whole(
+    backend: Backend, messages: list[ChatMessage], *, max_tokens: int, temperature: float
+) -> AsyncIterator[str | Completion]:
+    """``stream`` for a backend that cannot stream: the whole answer as one piece."""
+    c = await backend.complete(messages, max_tokens=max_tokens, temperature=temperature)
+    yield c.text
+    yield c
 
 
 def cost_usd(spec: BackendSpec, input_tokens: int, output_tokens: int) -> float | None:
@@ -66,6 +84,11 @@ class ProviderBackend:
         except httpx.HTTPError as e:
             raise BackendError(f"{self.name}: {type(e).__name__}: {e}") from e
 
+    def stream(
+        self, messages: list[ChatMessage], *, max_tokens: int, temperature: float
+    ) -> AsyncIterator[str | Completion]:
+        return stream_whole(self, messages, max_tokens=max_tokens, temperature=temperature)
+
 
 class OpenAICompatBackend:
     """Any OpenAI-style ``/chat/completions`` server: Groq, vLLM, llama.cpp, or the stub."""
@@ -84,15 +107,20 @@ class OpenAICompatBackend:
                 raise RuntimeError(f"backend {spec.name!r} needs {spec.api_key_env}")
             self._headers["authorization"] = f"Bearer {key}"
 
-    async def complete(
-        self, messages: list[ChatMessage], *, max_tokens: int, temperature: float
-    ) -> Completion:
-        body: dict[str, Any] = {
+    def _body(
+        self, messages: list[ChatMessage], max_tokens: int, temperature: float
+    ) -> dict[str, Any]:
+        return {
             "model": self._spec.model_id,
             "messages": [{"role": m.role.value, "content": m.content} for m in messages],
             "max_tokens": max_tokens,
             "temperature": temperature,
         }
+
+    async def complete(
+        self, messages: list[ChatMessage], *, max_tokens: int, temperature: float
+    ) -> Completion:
+        body = self._body(messages, max_tokens, temperature)
         t0 = time.perf_counter()
         try:
             r = await self._http.post(self._url, json=body, headers=self._headers)
@@ -111,6 +139,49 @@ class OpenAICompatBackend:
             input_tokens=i,
             output_tokens=o,
             latency_ms=latency_ms,
+            cost_usd=cost_usd(self._spec, i, o),
+        )
+
+    async def stream(
+        self, messages: list[ChatMessage], *, max_tokens: int, temperature: float
+    ) -> AsyncIterator[str | Completion]:
+        """Server-sent events from ``stream: true``; usage comes in the last chunk
+        (``stream_options.include_usage``, supported by vLLM, llama.cpp and Groq)."""
+        body = self._body(messages, max_tokens, temperature)
+        body["stream"] = True
+        body["stream_options"] = {"include_usage": True}
+        t0 = time.perf_counter()
+        parts: list[str] = []
+        usage: dict[str, Any] = {}
+        model = self._spec.model_id
+        try:
+            async with self._http.stream("POST", self._url, json=body, headers=self._headers) as r:
+                if r.status_code != 200:
+                    transient = r.status_code in {429, 500, 502, 503, 504}
+                    raise BackendError(f"{self.name}: HTTP {r.status_code}", retryable=transient)
+                async for line in r.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    chunk = json.loads(data)
+                    model = str(chunk.get("model") or model)
+                    usage = chunk.get("usage") or usage
+                    for choice in chunk.get("choices") or []:
+                        piece = (choice.get("delta") or {}).get("content")
+                        if piece:
+                            parts.append(piece)
+                            yield piece
+        except httpx.HTTPError as e:
+            raise BackendError(f"{self.name}: {type(e).__name__}: {e}") from e
+        i, o = int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0))
+        yield Completion(
+            text="".join(parts),
+            model=model,
+            input_tokens=i,
+            output_tokens=o,
+            latency_ms=(time.perf_counter() - t0) * 1000,
             cost_usd=cost_usd(self._spec, i, o),
         )
 

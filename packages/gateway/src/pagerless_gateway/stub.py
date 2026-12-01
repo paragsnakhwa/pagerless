@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import random
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 
 from pagerless_core import ChatMessage, Completion
@@ -28,6 +29,9 @@ class StubBackend:
     """When true every call raises a retryable error, as a dead provider would."""
     fail_after_s: float = 0.0
     """How long a failing call takes to fail (a timeout-like failure is slow)."""
+    token_delay_s: float = 0.0
+    """Streaming only: ``latency_s`` is time to the first word, then this per further word."""
+    fail_mid_stream: bool = False
     concurrency: int | None = None
     """Simultaneous calls it can serve, like a GPU's batch slots; extra calls queue."""
     seed: int = 0
@@ -70,3 +74,17 @@ class StubBackend:
             latency_ms=delay * 1000,
             cost_usd=cost,
         )
+
+    async def stream(
+        self, messages: list[ChatMessage], *, max_tokens: int, temperature: float
+    ) -> AsyncIterator[str | Completion]:
+        """The same answer, word by word. ``fail_mid_stream`` breaks it after the first word."""
+        c = await self.complete(messages, max_tokens=max_tokens, temperature=temperature)
+        words = c.text.split(" ")
+        for n, word in enumerate(words):
+            if n and self.token_delay_s:
+                await asyncio.sleep(self.token_delay_s)
+            yield word if n == 0 else " " + word
+            if self.fail_mid_stream:
+                raise BackendError(f"{self.name}: connection dropped")
+        yield c

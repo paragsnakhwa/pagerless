@@ -6,6 +6,8 @@
     uv run python -m pagerless_gateway.loadtest limits        # greedy client vs polite client
     uv run python -m pagerless_gateway.loadtest fallback      # a backend dies mid-run
     uv run python -m pagerless_gateway.loadtest overhead      # what the Gateway itself adds
+    uv run python -m pagerless_gateway.loadtest redis         # two replicas: memory vs Redis
+    uv run python -m pagerless_gateway.loadtest stream        # time to first token overhead
     uv run python -m pagerless_gateway.loadtest all
 
 Each run starts the real Gateway over HTTP in its own process (so the load generator and the
@@ -26,6 +28,7 @@ import multiprocessing as mp
 import random
 import re
 import time
+from collections import Counter
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass
 from pathlib import Path
@@ -35,7 +38,7 @@ import httpx
 from fastapi import Request
 
 from pagerless_gateway.app import create_app
-from pagerless_gateway.backends import Backend
+from pagerless_gateway.backends import Backend, build_backend
 from pagerless_gateway.cache import SemanticCache
 from pagerless_gateway.config import (
     AutoSettings,
@@ -68,6 +71,7 @@ def make_config(
     limits: LimitSettings | None = None,
     breaker: BreakerSettings | None = None,
     routes: dict[str, list[str]] | None = None,
+    redis_url: str | None = None,
 ) -> GatewayConfig:
     def spec(name: str, price: Price) -> BackendSpec:
         return BackendSpec(
@@ -89,6 +93,7 @@ def make_config(
         limits=limits or LimitSettings(enabled=False),
         breaker=breaker or BreakerSettings(),
         auto=AutoSettings(),
+        redis_url=redis_url,
     )
     cfg.validate_routes()
     return cfg
@@ -103,13 +108,21 @@ def _serve(
     import uvicorn
 
     cfg = GatewayConfig.model_validate_json(cfg_json)
-    stub_map = {b.name: StubBackend(b, **stub_params.get(b.name, {})) for b in cfg.backends}
-    backends: dict[str, Backend] = dict(stub_map)
-    embedder = None
-    if cfg.cache.enabled:
+    # Backends named in ``stub_params`` are stubs; the rest are real (vLLM, Gemini).
+    stub_map = {b.name: StubBackend(b, **stub_params[b.name]) for b in cfg.backends
+                if b.name in stub_params}  # fmt: skip
+    backends: dict[str, Backend] = {
+        b.name: stub_map[b.name] if b.name in stub_map else build_backend(b) for b in cfg.backends
+    }
+    embedder: Any = None
+    if cfg.cache.enabled and bge:
         from pagerless_copilot.retrieval.embed import SentenceTransformerEmbedder
 
         embedder = SentenceTransformerEmbedder()
+    elif cfg.cache.enabled:
+        from pagerless_gateway.testing import BagOfWordsEmbedder
+
+        embedder = BagOfWordsEmbedder()
     app = create_app(cfg, backends, embedder)
 
     @app.post("/_stub/{name}")
@@ -126,12 +139,19 @@ def _serve(
 
 class Server:
     def __init__(
-        self, cfg: GatewayConfig, stub_params: dict[str, dict[str, Any]], port: int = 8191
+        self,
+        cfg: GatewayConfig,
+        stub_params: dict[str, dict[str, Any]],
+        port: int = 8191,
+        *,
+        bge: bool = True,
     ) -> None:
+        """``bge=False`` caches with a bag-of-words embedder: for runs that measure sharing or
+        overhead, not semantic quality, so they need no torch."""
         self.url = f"http://127.0.0.1:{port}"
         ctx = mp.get_context("spawn")
         self._proc = ctx.Process(
-            target=_serve, args=(port, cfg.model_dump_json(), stub_params, cfg.cache.enabled)
+            target=_serve, args=(port, cfg.model_dump_json(), stub_params, bge)
         )
 
     async def __aenter__(self) -> Server:
@@ -463,6 +483,353 @@ async def exp_overhead(n: int = 150) -> dict[str, Any]:
     }
 
 
+REDIS_URL = "redis://127.0.0.1:6379/15"  # a scratch db, flushed before each run
+
+
+def _flush_redis() -> None:
+    import redis
+
+    redis.Redis.from_url(REDIS_URL).flushdb()
+
+
+async def exp_redis(n: int = 160, duration_s: float = 20.0) -> dict[str, Any]:
+    """Two Gateway replicas behind a round-robin balancer, with cache and limits in each
+    process's memory vs in one shared Redis. Needs ``redis-server`` on localhost:6379.
+
+    - cache: skewed repeat traffic (exact repeats, so no embedder quality is involved)
+    - limits: one greedy client spread over both replicas; how many requests get through
+    - overhead: latency of a cache miss and a hit with each store (stub waits 50 ms)
+    """
+    items = golden()
+    out: dict[str, Any] = {}
+    exact = CacheSettings(enabled=True, threshold=1.01)
+    rng = random.Random(6)
+    weights = [1 / (i + 1) for i in range(len(items))]
+    texts = [rng.choices(items, weights)[0]["question"] for _ in range(n)]
+    fast = {"cheap": {"latency_s": 0.05}, "frontier": {"latency_s": 0.05}}
+
+    for store in ("memory", "redis"):
+        url = REDIS_URL if store == "redis" else None
+        if url:
+            _flush_redis()
+        cfg = make_config(cache=exact, redis_url=url)
+        async with Server(cfg, fast, 8191, bge=False) as a, Server(cfg, fast, 8192, bge=False) as b:
+            rs: list[Result] = []
+            async with httpx.AsyncClient(timeout=60) as http:
+                t0 = time.perf_counter()
+                for i, text in enumerate(texts):
+                    http.base_url = httpx.URL((a, b)[i % 2].url)
+                    rs.append(await send(http, Req("load", "copilot-answer", text), t0))
+        row = summarize(rs)
+        hit = [r.latency_s * 1000 for r in rs if r.cache and r.cache.startswith("hit")]
+        miss = [r.latency_s * 1000 for r in rs if r.cache == "miss"]
+        row["hit_p50_ms"], row["miss_p50_ms"] = round(pct(hit, 0.5), 1), round(pct(miss, 0.5), 1)
+        out[f"cache, 2 replicas / {store}"] = row
+
+    limits = LimitSettings(enabled=True, tokens_per_minute=30_000, burst_tokens=5_000)
+    for label, replicas, store in (("1 replica", 1, "memory"), ("2 replicas", 2, "memory"),
+                                   ("2 replicas", 2, "redis")):  # fmt: skip
+        url = REDIS_URL if store == "redis" else None
+        if url:
+            _flush_redis()
+        cfg = make_config(limits=limits, redis_url=url)
+        servers = [Server(cfg, fast, 8191 + i, bge=False) for i in range(replicas)]
+        for srv in servers:
+            await srv.__aenter__()
+        try:
+            rs = await _spread_load([srv.url for srv in servers], duration_s, rng, items)
+        finally:
+            for srv in servers:
+                await srv.__aexit__()
+        ok = [r for r in rs if r.status == 200]
+        out[f"limits, {label} / {store}"] = {
+            "configured_tokens_per_minute": limits.tokens_per_minute,
+            "requests": len(rs),
+            "admitted": len(ok),
+            "admitted_per_minute": round(len(ok) / duration_s * 60, 1),
+            "rate_limited_429": sum(r.status == 429 for r in rs),
+        }
+    return out
+
+
+async def _spread_load(
+    urls: list[str], duration_s: float, rng: random.Random, items: list[dict[str, Any]]
+) -> list[Result]:
+    """8 greedy workers, each request to the next replica in turn (a round-robin balancer)."""
+    rs: list[Result] = []
+    clients = [httpx.AsyncClient(base_url=u, timeout=60) for u in urls]
+    t0 = time.perf_counter()
+
+    async def greedy(w: int) -> None:
+        k = w
+        while time.perf_counter() - t0 < duration_s:
+            q = rng.choice(items)["question"]
+            rs.append(await send(clients[k % len(clients)], Req("greedy", "copilot-answer", q), t0))
+            k += 1
+            await asyncio.sleep(0.02)
+
+    await asyncio.gather(*(greedy(w) for w in range(8)))
+    for c in clients:
+        await c.aclose()
+    return rs
+
+
+async def exp_stream(n: int = 100) -> dict[str, Any]:
+    """Time to first token through the Gateway vs the stub's own (``latency_s`` = 200 ms to the
+    first word, then 20 ms per word), with 8 concurrent streaming clients."""
+    items = golden()
+    rng = random.Random(7)
+    ttft_stub = 0.2
+    params = {
+        name: {"latency_s": ttft_stub, "token_delay_s": 0.02, "output_tokens": 60}
+        for name in ("cheap", "frontier")
+    }
+    out: dict[str, Any] = {}
+    async with Server(make_config(), params) as srv:
+        reqs = [rng.choice(items)["question"] for _ in range(n)]
+        rows = await stream_load(srv.url, "copilot-answer", reqs, workers=8)
+    out["stub-stream"] = {"stub_ttft_ms": ttft_stub * 1000, **summarize_stream(rows)}
+    out["stub-stream"]["ttft_overhead_p50_ms"] = round(
+        out["stub-stream"]["ttft_p50_ms"] - ttft_stub * 1000, 1
+    )
+    return out
+
+
+@dataclass
+class StreamResult:
+    t: float
+    status: int
+    ttft_s: float | None
+    total_s: float
+    output_tokens: int
+    error: str | None = None
+    backend: str | None = None
+
+
+async def stream_once(
+    http: httpx.AsyncClient, model: str, text: str, t0: float, max_tokens: int = 256
+) -> StreamResult:
+    start = time.perf_counter()
+    ttft = None
+    out_tokens = 0
+    error = backend = None
+    body = {"model": model, "stream": True, "max_tokens": max_tokens,
+            "messages": [{"role": "user", "content": text}]}  # fmt: skip
+    try:
+        async with http.stream("POST", "/v1/chat/completions", json=body) as r:
+            status = r.status_code
+            if status == 200:
+                async for line in r.aiter_lines():
+                    if not line.startswith("data: ") or line == "data: [DONE]":
+                        continue
+                    ev = json.loads(line[6:])
+                    if "error" in ev:
+                        error = ev["error"]["type"]
+                    elif ev["choices"] and ev["choices"][0]["delta"].get("content"):
+                        ttft = ttft if ttft is not None else time.perf_counter() - start
+                    if ev.get("usage"):
+                        out_tokens = ev["usage"]["completion_tokens"]
+                        backend = ev["pagerless"]["backend"]
+            else:
+                await r.aread()
+    except httpx.HTTPError as e:
+        status, error = 599, type(e).__name__
+    return StreamResult(start - t0, status, ttft, time.perf_counter() - start, out_tokens,
+                        error, backend)  # fmt: skip
+
+
+async def stream_load(
+    url: str, model: str, texts: list[str], workers: int, max_tokens: int = 256
+) -> list[StreamResult]:
+    it = iter(texts)
+    rows: list[StreamResult] = []
+    limits = httpx.Limits(max_connections=workers + 4)
+    async with httpx.AsyncClient(base_url=url, timeout=300, limits=limits) as http:
+        t0 = time.perf_counter()
+
+        async def worker() -> None:
+            while (text := next(it, None)) is not None:
+                rows.append(await stream_once(http, model, text, t0, max_tokens))
+
+        await asyncio.gather(*(worker() for _ in range(workers)))
+    return rows
+
+
+def summarize_stream(rows: list[StreamResult]) -> dict[str, Any]:
+    ok = [r for r in rows if r.status == 200 and r.error is None and r.ttft_s is not None]
+    wall = max((r.t + r.total_s for r in rows), default=0.0) - min((r.t for r in rows), default=0)
+    ttft = [r.ttft_s * 1000 for r in ok if r.ttft_s is not None]
+    total = [r.total_s * 1000 for r in ok]
+    tokens = sum(r.output_tokens for r in ok)
+    return {
+        "requests": len(rows),
+        "ok": len(ok),
+        "error_rate": round(1 - len(ok) / max(len(rows), 1), 3),
+        "errors": dict(Counter(r.error or f"HTTP {r.status}" for r in rows if r not in ok)),
+        "ttft_p50_ms": round(pct(ttft, 0.5), 1),
+        "ttft_p95_ms": round(pct(ttft, 0.95), 1),
+        "latency_p50_ms": round(pct(total, 0.5), 1),
+        "latency_p99_ms": round(pct(total, 0.99), 1),
+        "output_tokens_per_s": round(tokens / wall, 1) if wall else None,
+        "requests_per_s": round(len(ok) / wall, 2) if wall else None,
+        "by_backend": {b: sum(r.backend == b for r in ok) for b in sorted({str(r.backend)
+                                                                           for r in ok})},
+    }  # fmt: skip
+
+
+# --- vLLM on a rented GPU ----------------------------------------------------------------------
+
+VLLM_MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
+
+
+def vllm_config(vllm_url: str, *, cache: bool = False) -> GatewayConfig:
+    """The real default config plus a ``vllm`` backend. ``local`` = vLLM, falling back to
+    Gemini Flash-Lite. vLLM's price is unknown up front (it is GPU-hours, not tokens), so it
+    is left out and computed from the pod's hourly price after the run."""
+    from pagerless_gateway.config import default_config
+
+    base = default_config()
+    # Paid-tier Gemini quota, so the fallback can absorb vLLM's traffic in the outage test.
+    base = base.model_copy(update={"backends": [
+        b.model_copy(update={"rpm": 1000}) for b in base.backends]})  # fmt: skip
+    vllm = BackendSpec(name="vllm", kind="openai-compat", model_id=VLLM_MODEL,
+                       base_url=vllm_url, timeout_s=120)  # fmt: skip
+    routes = {**base.routes, "local": ["vllm", "gemini-flash-lite"], "local-only": ["vllm"]}
+    return base.model_copy(
+        update={
+            "backends": [*base.backends, vllm],
+            "routes": routes,
+            "cache": CacheSettings(enabled=cache),
+            "limits": LimitSettings(enabled=False),  # measure the backend, not our limiter
+            "breaker": BreakerSettings(failure_threshold=5, cooldown_s=5),
+        }
+    )
+
+
+def _questions(n: int, seed: int, skew: bool = False) -> list[str]:
+    items = golden()
+    rng = random.Random(seed)
+    weights = [1 / (i + 1) if skew else 1.0 for i in range(len(items))]
+    return [rng.choices(items, weights)[0]["question"] for _ in range(n)]
+
+
+async def exp_vllm_sweep(
+    vllm_url: str, levels: tuple[int, ...] = (1, 4, 16, 32, 64)
+) -> dict[str, Any]:
+    """Saturation: streaming requests through the Gateway at rising concurrency, plus one row
+    straight to vLLM at 16 to show what the Gateway adds on a real model."""
+    out: dict[str, Any] = {}
+    async with Server(vllm_config(vllm_url), {}, 8193) as srv:
+        for c in levels:
+            texts = _questions(max(24, 4 * c), seed=c)
+            out[f"gateway, {c} concurrent"] = summarize_stream(
+                await stream_load(srv.url, "local-only", texts, workers=c)
+            )
+    direct = vllm_url.removesuffix("/v1")
+    texts = _questions(64, seed=16)
+    rows = await stream_load(direct, VLLM_MODEL, texts, workers=16)
+    out["direct to vLLM, 16 concurrent"] = summarize_stream(rows)
+    return out
+
+
+async def exp_vllm_cache(vllm_url: str, n: int = 160) -> dict[str, Any]:
+    """Skewed repeat traffic on the real model, semantic cache off vs on (bge-small)."""
+    out: dict[str, Any] = {}
+    texts = _questions(n, seed=8, skew=True)
+    for label, on in (("cache off", False), ("cache on", True)):
+        async with Server(vllm_config(vllm_url, cache=on), {}, 8193) as srv:
+            rows = await stream_load(srv.url, "local-only", texts, workers=4)
+            async with httpx.AsyncClient(base_url=srv.url) as http:
+                counters = (await http.get("/stats")).json()["counters"]
+        out[label] = {**summarize_stream(rows), "cache_hits": counters["cache_hits"],
+                      "backend_calls": counters["by_backend"].get("vllm", 0)}  # fmt: skip
+    return out
+
+
+async def exp_vllm_failover(
+    vllm_url: str, kill: Callable[[], Awaitable[None]], duration_s: float = 60.0, at: float = 20.0
+) -> dict[str, Any]:
+    """Outage: at ``at`` seconds the path to vLLM is cut (``kill``) while 8 clients stream
+    through ``local`` (vLLM, then real Gemini Flash-Lite as the fallback)."""
+    texts = iter(_questions(10_000, seed=9))
+    rows: list[StreamResult] = []
+    srv = Server(vllm_config(vllm_url), {}, 8193)
+    async with srv, httpx.AsyncClient(base_url=srv.url, timeout=300) as http:
+        t0 = time.perf_counter()
+
+        async def worker() -> None:
+            while time.perf_counter() - t0 < duration_s:
+                r = await stream_once(http, "local", next(texts), t0)
+                rows.append(r)
+                if r.status != 200 or r.error:
+                    await asyncio.sleep(1.0)  # a client backs off after an error
+
+        async def killer() -> None:
+            await asyncio.sleep(at)
+            await kill()
+
+        await asyncio.gather(*(worker() for _ in range(8)), killer())
+        counters = (await http.get("/stats")).json()["counters"]
+    before = [r for r in rows if r.t < at]
+    after = [r for r in rows if r.t >= at]
+    fallback_ok = [r for r in after if r.status == 200 and r.error is None
+                   and r.backend == "gemini-flash-lite"]  # fmt: skip
+    return {
+        "before_kill": summarize_stream(before),
+        "after_kill": summarize_stream(after),
+        "first_fallback_success_s": round(min(r.t + r.total_s for r in fallback_ok) - at, 2)
+        if fallback_ok
+        else None,
+        "counters": counters,
+    }
+
+
+def _relay(port: int, upstream: str) -> None:  # pragma: no cover - child process
+    """A plain HTTP pass-through to vLLM. Killing this process is how the failover test takes
+    the backend away: the Gateway then sees refused connections, as from a crashed server."""
+    import uvicorn
+    from fastapi import FastAPI
+    from fastapi.responses import StreamingResponse
+
+    app = FastAPI()
+    http = httpx.AsyncClient(timeout=300)
+
+    @app.get("/healthz")
+    async def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.post("/v1/{path:path}")
+    async def forward(path: str, request: Request) -> StreamingResponse:
+        req = http.build_request("POST", f"{upstream}/{path}", content=await request.body(),
+                                 headers={"content-type": "application/json"})  # fmt: skip
+        r = await http.send(req, stream=True)
+        return StreamingResponse(r.aiter_raw(), status_code=r.status_code,
+                                 media_type=r.headers.get("content-type"))  # fmt: skip
+
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+
+
+class Relay(Server):
+    def __init__(self, upstream: str, port: int = 8194) -> None:
+        self.url = f"http://127.0.0.1:{port}"
+        self._proc = mp.get_context("spawn").Process(target=_relay, args=(port, upstream))
+
+
+async def exp_vllm(vllm_url: str) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "sweep": await exp_vllm_sweep(vllm_url),
+        "cache": await exp_vllm_cache(vllm_url),
+    }
+    relay = Relay(vllm_url)
+    async with relay:
+
+        async def kill() -> None:
+            await relay.__aexit__()
+
+        out["failover"] = await exp_vllm_failover(relay.url + "/v1", kill)
+    return out
+
+
 SEMANTIC_THRESHOLD = 0.92  # set from `calibrate`; see README
 
 
@@ -551,6 +918,8 @@ EXPERIMENTS: dict[str, Callable[[], Coroutine[Any, Any, dict[str, Any]]]] = {
     "limits": exp_limits,
     "fallback": exp_fallback,
     "overhead": exp_overhead,
+    "redis": exp_redis,
+    "stream": exp_stream,
     "smoke": smoke,
 }
 
@@ -558,7 +927,13 @@ EXPERIMENTS: dict[str, Callable[[], Coroutine[Any, Any, dict[str, Any]]]] = {
 def main() -> None:
     global CHEAP_LATENCY_S, FRONTIER_LATENCY_S
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("what", choices=["calibrate", "all", *EXPERIMENTS])
+    ap.add_argument("what", choices=["calibrate", "all", "vllm", *EXPERIMENTS])
+    ap.add_argument(
+        "--vllm-url", help="vllm: OpenAI base URL, e.g. https://<pod>-8000.proxy.runpod.net/v1"
+    )
+    ap.add_argument(
+        "--pod-id", help="vllm: RunPod pod to stop mid-run for the failover test (last)"
+    )
     ap.add_argument("--cheap-latency", type=float, default=CHEAP_LATENCY_S, help="stub seconds")
     ap.add_argument(
         "--frontier-latency", type=float, default=FRONTIER_LATENCY_S, help="stub seconds"
@@ -573,7 +948,12 @@ def main() -> None:
     )
     for name in names:
         t0 = time.perf_counter()
-        result = calibrate() if name == "calibrate" else asyncio.run(EXPERIMENTS[name]())
+        if name == "calibrate":
+            result = calibrate()
+        elif name == "vllm":
+            result = asyncio.run(exp_vllm(args.vllm_url))
+        else:
+            result = asyncio.run(EXPERIMENTS[name]())
         result["_meta"] = {
             "stub_cheap_latency_s": CHEAP_LATENCY_S,
             "stub_frontier_latency_s": FRONTIER_LATENCY_S,

@@ -9,6 +9,7 @@ dependencies = [
     "numpy>=2.0",
     "pagerless-core",
     "pyyaml>=6.0.4",
+    "redis>=5.2",
     "uvicorn>=0.30",
 ]
 

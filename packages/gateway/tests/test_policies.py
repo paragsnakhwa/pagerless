@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+import fakeredis
 import pytest
 
 from pagerless_gateway.breaker import CircuitBreaker
-from pagerless_gateway.limiter import ClientLimiter, TokenBucket
+from pagerless_gateway.limiter import Buckets, MemoryBuckets, RedisBuckets, TokenBucket
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
 
 
 class Clock:
@@ -34,14 +40,44 @@ def test_refund_is_capped_at_burst() -> None:
     assert b.try_take(1) > 0
 
 
-def test_limiter_isolates_clients_and_settles_unused_tokens() -> None:
-    clock = Clock()
-    lim = ClientLimiter(tokens_per_minute=600, burst_tokens=1000, clock=clock)
-    assert lim.reserve("greedy", 1000) == 0
-    assert lim.reserve("greedy", 1) > 0
-    assert lim.reserve("polite", 500) == 0  # a different bucket
-    lim.settle("greedy", reserved=1000, actual=100)  # 900 given back
-    assert lim.reserve("greedy", 900) == 0
+@pytest.fixture(params=["memory", "redis"])
+def buckets(request: pytest.FixtureRequest) -> Buckets:
+    if request.param == "memory":
+        return MemoryBuckets(Clock())
+    return RedisBuckets(fakeredis.FakeAsyncRedis())
+
+
+# A near-zero refill rate, so wall-clock time between calls (the Redis store uses Redis's
+# clock) cannot change the outcome.
+RATE = 0.001
+
+
+@pytest.mark.anyio
+async def test_buckets_isolate_keys_and_refund(buckets: Buckets) -> None:
+    assert await buckets.take("greedy", 1000, RATE, 1000) == 0
+    assert await buckets.take("greedy", 1, RATE, 1000) > 0
+    assert await buckets.take("polite", 500, RATE, 1000) == 0  # a different bucket
+    await buckets.refund("greedy", 900, RATE, 1000)  # reserved 1000, used 100
+    assert await buckets.take("greedy", 900, RATE, 1000) == 0
+    assert await buckets.take("greedy", 1001, RATE, 1000) == float("inf")
+
+
+@pytest.mark.anyio
+async def test_redis_buckets_are_shared_between_replicas() -> None:
+    server = fakeredis.FakeServer()
+    a = RedisBuckets(fakeredis.FakeAsyncRedis(server=server))
+    b = RedisBuckets(fakeredis.FakeAsyncRedis(server=server))
+    assert await a.take("client:x", 800, RATE, 1000) == 0
+    assert await b.take("client:x", 800, RATE, 1000) > 0  # replica b sees a's spend
+    assert await b.take("client:x", 200, RATE, 1000) == 0
+
+
+@pytest.mark.anyio
+async def test_redis_bucket_refills_at_rate() -> None:
+    buckets = RedisBuckets(fakeredis.FakeAsyncRedis())
+    assert await buckets.take("k", 100, 1000.0, 100) == 0
+    wait = await buckets.take("k", 100, 1000.0, 100)
+    assert 0 < wait <= 0.1  # 100 tokens at 1000/s
 
 
 def test_breaker_opens_then_probes_then_closes() -> None:

@@ -1,13 +1,20 @@
 from __future__ import annotations
 
+import fakeredis
 import pytest
 
 from pagerless_core import ChatMessage, Role
 from pagerless_core.model_client import ModelRefusedError
 from pagerless_gateway.cache import SemanticCache
 from pagerless_gateway.config import CacheSettings, LimitSettings
-from pagerless_gateway.errors import AllBackendsFailedError, OverBudgetError, RateLimitedError
-from pagerless_gateway.service import Gateway
+from pagerless_gateway.errors import (
+    AllBackendsFailedError,
+    BackendError,
+    OverBudgetError,
+    RateLimitedError,
+)
+from pagerless_gateway.limiter import RedisBuckets
+from pagerless_gateway.service import Gateway, GatewayResult
 from pagerless_gateway.testing import BagOfWordsEmbedder, make_config, make_stubs, user
 
 pytestmark = pytest.mark.anyio
@@ -161,3 +168,63 @@ async def test_backend_request_quota_triggers_fallback() -> None:
     await gw.complete(user("one"), model="auto")
     r = await gw.complete(user("two"), model="auto")
     assert r.backend == "big" and "quota" in r.fallbacks[0]
+
+
+async def collect(gw: Gateway, text: str, model: str = "copilot-answer"):  # type: ignore[no-untyped-def]
+    adm = await gw.admit(user(text), model=model, client="c", max_tokens=100)
+    pieces, final = [], None
+    async for ev in gw.stream(adm, user(text), max_tokens=100, temperature=0.0):
+        if isinstance(ev, str):
+            pieces.append(ev)
+        else:
+            final = ev
+    assert isinstance(final, GatewayResult)
+    return pieces, final
+
+
+async def test_stream_yields_pieces_then_result_and_caches_it() -> None:
+    gw, stubs = gateway()
+    pieces, final = await collect(gw, "why is the pool exhausted")
+    assert len(pieces) > 1 and "".join(pieces) == final.completion.text
+    assert final.backend == "small" and final.cache == "miss"
+    again_pieces, again = await collect(gw, "why is the pool exhausted")
+    assert again.cache == "hit-exact" and again_pieces == [final.completion.text]
+    assert stubs["small"].calls == 1
+
+
+async def test_stream_falls_back_before_the_first_piece() -> None:
+    cfg = make_config()
+    stubs = make_stubs(cfg)
+    stubs["small"].fail = True
+    gw = Gateway(cfg, stubs)
+    _, final = await collect(gw, "hello", model="cheap")
+    assert final.backend == "big" and final.fallbacks[0].startswith("small")
+
+
+async def test_stream_failure_after_first_piece_is_an_error_not_a_fallback() -> None:
+    cfg = make_config()
+    stubs = make_stubs(cfg)
+    stubs["small"].fail_mid_stream = True
+    gw = Gateway(cfg, stubs)
+    with pytest.raises(BackendError, match="mid-stream"):
+        await collect(gw, "hello", model="cheap")
+    assert stubs["big"].calls == 0
+
+
+async def test_stream_settles_the_reservation() -> None:
+    cfg = make_config(limits=LimitSettings(tokens_per_minute=0.06, burst_tokens=300))
+    gw = Gateway(cfg, make_stubs(cfg, output_tokens=5))
+    for _ in range(5):  # each reserves ~101 tokens but uses ~8; without refunds the 3rd fails
+        await collect(gw, "hi")
+
+
+async def test_rate_limits_are_shared_across_replicas_through_redis() -> None:
+    cfg = make_config(limits=LimitSettings(tokens_per_minute=0.06, burst_tokens=300))
+    server = fakeredis.FakeServer()
+    replicas = [
+        Gateway(cfg, make_stubs(cfg), buckets=RedisBuckets(fakeredis.FakeAsyncRedis(server=server)))
+        for _ in range(2)
+    ]
+    await replicas[0].complete(user("one"), model="judge", client="c", max_tokens=200)
+    with pytest.raises(RateLimitedError):  # replica 1 sees replica 0's spend
+        await replicas[1].complete(user("two"), model="judge", client="c", max_tokens=200)
