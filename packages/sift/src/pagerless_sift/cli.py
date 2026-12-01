@@ -98,7 +98,11 @@ def _eval(args: argparse.Namespace) -> int:
 
         client = GatewayModelClient() if gateway_url() else GeminiModelClient(rpm=args.rpm)
         config["via"] = "gateway" if gateway_url() else "gemini-direct"
-        predict = evaluate.model_client_predictor(client, args.model, shots)
+        from pagerless_core.gemini_client import PRICES_PER_MTOK
+
+        price = PRICES_PER_MTOK.get(args.price_model) if args.price_model else None
+        config["price_per_mtok"] = price
+        predict = evaluate.model_client_predictor(client, args.model, shots, price)
     run = evaluate.run(args.name, predict, items, concurrency=args.concurrency, config=config)
     summary = evaluate.save_run(run, args.out, args.gpu_usd_per_hour)
     print(
@@ -118,6 +122,17 @@ def _eval(args: argparse.Namespace) -> int:
             indent=1,
         )
     )
+    return 0
+
+
+def _apply_review(args: argparse.Namespace) -> int:
+    reviews = {f.stem: json.loads(f.read_text()) for f in sorted(args.reviews.glob("*.json"))}
+    reviews = {k: v.get("data", v) for k, v in reviews.items()}
+    items = dataset.load_items_no_text("test", args.data_dir)
+    report = dataset.apply_review(items, reviews)
+    dataset.save(items, args.data_dir)
+    (args.data_dir / "REVIEW.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps(report, indent=2))
     return 0
 
 
@@ -156,10 +171,15 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--few-shot", action="store_true", help="add 3 fixed training examples")
     e.add_argument("--concurrency", type=int, default=1)
     e.add_argument("--rpm", type=float, default=300, help="Gemini requests/min when direct")
+    e.add_argument("--price-model", help="Gemini price row to use if no cost is reported")
     e.add_argument("--gpu-usd-per-hour", type=float, help="price self-hosted rows by GPU time")
     e.add_argument("--limit", type=int, default=0)
     e.add_argument("--out", type=Path, required=True)
     e.set_defaults(func=_eval)
+
+    rv = sub.add_parser("apply-review", help="apply human label checks to the test split")
+    rv.add_argument("reviews", type=Path, help="directory of <item-id>.json review files")
+    rv.set_defaults(func=_apply_review)
 
     t = sub.add_parser("table", help="markdown results table from saved runs")
     t.add_argument("runs", type=Path, nargs="+")

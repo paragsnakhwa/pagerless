@@ -73,3 +73,42 @@ def test_window_sampling_stays_in_region() -> None:
     lines = [f"line {i} {'ERROR' if i % 7 == 0 else 'ok'}" for i in range(100)]
     for w in loghub.sample_windows(random.Random(0), lines, "X", 50, (60, 100)):
         assert 60 <= w.start < w.end <= 100 and w.end - w.start <= 6
+
+
+def test_apply_review_counts_fixes(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    label = {
+        "service": "sshd",
+        "severity": "high",
+        "symptom": "s",
+        "error_signature": None,
+        "suspected_component": "auth",
+    }
+    items = [
+        dataset.Item(
+            id=f"x{i}",
+            split="test",
+            source="loghub",
+            format="loghub:Linux",
+            seen_format=True,
+            label=label,
+            label_by="gemini",
+        )
+        for i in range(3)
+    ]
+    report = dataset.apply_review(
+        items,
+        {
+            "x0": {"verdict": "ok", "label": label},
+            "x1": {"verdict": "fix", "label": {**label, "severity": "low"}},
+        },
+    )
+    assert report == {
+        "checked": 2,
+        "fixed": 1,
+        "label_error_rate": 0.5,
+        "field_fixes": {"severity": 1},
+    }
+    assert items[1].label is not None and items[1].label.severity.value == "low"
+    assert items[2].label_by == "gemini"
+    dataset.save(items, tmp_path)
+    assert (tmp_path / "test.jsonl").exists() and not (tmp_path / "train.jsonl").exists()

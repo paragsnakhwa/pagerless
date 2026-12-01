@@ -16,8 +16,8 @@ from __future__ import annotations
 
 import json
 import statistics
-from collections import Counter
 import time
+from collections import Counter
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -120,15 +120,24 @@ def openai_predictor(
 
 
 def model_client_predictor(
-    client: ModelClient, model: str, shots: Sequence[dataset.Item] = ()
+    client: ModelClient,
+    model: str,
+    shots: Sequence[dataset.Item] = (),
+    price: tuple[float, float] | None = None,
 ) -> Predict:
+    """``price`` (USD per million input, output tokens) is used when the client reports no
+    cost, e.g. when the provider serves a newer model alias than its price table lists."""
+
     def predict(raw: str) -> Reply:
         msgs = [
             ChatMessage(role=Role(m["role"]), content=m["content"])
             for m in build_messages(raw, shots)
         ]
         c = client.complete(msgs, model=model, max_tokens=2048)
-        return Reply(c.text, c.latency_ms, c.input_tokens, c.output_tokens, c.cost_usd, c.model)
+        cost = c.cost_usd
+        if cost is None and price is not None:
+            cost = (c.input_tokens * price[0] + c.output_tokens * price[1]) / 1_000_000
+        return Reply(c.text, c.latency_ms, c.input_tokens, c.output_tokens, cost, c.model)
 
     return predict
 

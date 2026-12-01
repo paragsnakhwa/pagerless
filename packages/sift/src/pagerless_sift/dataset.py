@@ -157,12 +157,12 @@ def path_for(split: Split, data_dir: Path = DATA_DIR) -> Path:
 
 
 def save(items: Iterable[Item], data_dir: Path = DATA_DIR) -> None:
-    """Write one JSONL file per split, without Loghub text."""
+    """Write one JSONL file per split present in ``items``, without Loghub text."""
     data_dir.mkdir(parents=True, exist_ok=True)
-    by_split: dict[str, list[str]] = {"train": [], "val": [], "test": []}
+    by_split: dict[str, list[str]] = {}
     for item in items:
         stored = item.model_copy(update={"raw": None}) if item.source == "loghub" else item
-        by_split[item.split].append(stored.model_dump_json(exclude_none=True))
+        by_split.setdefault(item.split, []).append(stored.model_dump_json(exclude_none=True))
     for split, rows in by_split.items():
         path_for(split, data_dir).write_text("".join(r + "\n" for r in rows))  # type: ignore[arg-type]
 
@@ -196,3 +196,36 @@ def summary(items: list[Item]) -> dict[str, object]:
 
 def write_summary(items: list[Item], data_dir: Path = DATA_DIR) -> None:
     (data_dir / "SUMMARY.json").write_text(json.dumps(summary(items), indent=2) + "\n")
+
+
+def apply_review(items: list[Item], reviews: dict[str, dict[str, object]]) -> dict[str, object]:
+    """Apply human checks of teacher labels: ``{item_id: {"verdict": "ok"|"fix", "label": {...}}}``.
+
+    Checked items get ``label_by="human"``; fixed ones also get the corrected label. Returns
+    the label error rate and how often each field was corrected.
+    """
+    by_id = {i.id: i for i in items}
+    fixed = 0
+    field_fixes: dict[str, int] = {}
+    for item_id, review in reviews.items():
+        item = by_id.get(item_id)
+        if item is None or item.label is None:
+            continue
+        if review.get("verdict") == "fix":
+            new = SiftFields.model_validate(review["label"])
+            changed = [
+                f for f in SiftFields.model_fields if getattr(new, f) != getattr(item.label, f)
+            ]
+            if changed:
+                fixed += 1
+                for f in changed:
+                    field_fixes[f] = field_fixes.get(f, 0) + 1
+            item.label = new
+        item.label_by = "human"
+    checked = sum(1 for i in items if i.label_by == "human")
+    return {
+        "checked": checked,
+        "fixed": fixed,
+        "label_error_rate": round(fixed / checked, 4) if checked else None,
+        "field_fixes": dict(sorted(field_fixes.items())),
+    }

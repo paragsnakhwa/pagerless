@@ -31,6 +31,20 @@ for r in ${SIFT_RANKS:-8 32}; do
 done
 echo "training done $(date -u +%FT%TZ)" | tee "$OUT/TRAINING_DONE"
 
+# GGUF (8-bit) of each merged model, for llama.cpp on the Mac. The converter is pure Python.
+if [ ! -d /workspace/llama.cpp ]; then
+  git clone --depth 1 --branch v1.1.0 https://github.com/ggml-org/llama.cpp /workspace/llama.cpp
+  pip install --quiet /workspace/llama.cpp/gguf-py sentencepiece || true  # not its requirements file: that pins a CPU torch
+fi
+for r in ${SIFT_RANKS:-8 32}; do
+  if [ ! -f "$OUT/r$r/sift-r$r-q8_0.gguf" ]; then
+    python3 -m pagerless_sift.export --adapter "$OUT/r$r/adapter" --out /workspace/merged-r$r || continue
+    python3 /workspace/llama.cpp/convert_hf_to_gguf.py /workspace/merged-r$r --outtype q8_0 \
+      --outfile "$OUT/r$r/sift-r$r-q8_0.gguf" || echo "gguf export failed for r$r"
+  fi
+done
+echo "export done $(date -u +%FT%TZ)" | tee "$OUT/EXPORT_DONE"
+
 LORAS=""
 for r in ${SIFT_RANKS:-8 32}; do LORAS="$LORAS sift-r$r=$OUT/r$r/adapter"; done
 exec vllm serve Qwen/Qwen2.5-1.5B-Instruct --port 8001 --served-model-name base \
