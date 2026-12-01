@@ -169,9 +169,8 @@ unanswerable. Compared with the `gemini-3.5-flash` judge on the same answers:
 | Correctness within 1 point | 21/25 |
 | Mean correctness, human / judge | 4.92 / 4.44 |
 | Judge lower / higher than human | 6 / 0 |
-| Pearson / Spearman | 0.47 / 0.42 |
+| Spearman | 0.42 |
 | Cohen's kappa, 1–5 exact | 0.10 |
-| Cohen's kappa, correct (≥4) vs not | 0.29 |
 | Faithfulness agreement | 25/25 (human 0 unfaithful, judge 0 unfaithful) |
 | Abstention agreement | 24/25 (kappa 0.86) |
 
@@ -198,9 +197,8 @@ content while the human accepted valid alternatives, mainly on symptom→cause a
 To get a usable kappa the next labelled batch should oversample answers the judge scored 1–3
 (19 of the 68 answerable are below 4) and the 2 false abstentions.
 
-Reproduce with no model calls: `uv run bench judge-agreement` (labels in
-`data/human/answer-labels.json`, judge scores for those 25 in `data/human/judge-scores-25.json`,
-taken from the 2026-11-30 judged run).
+Reproduce with no model calls: `uv run bench judge-agreement --labels packages/bench/data/human/answer-labels.json --run packages/bench/data/human/judge-scores-25.json`
+(judge scores for those 25, taken from the 2026-11-30 judged run).
 
 Hardware: cloud session, 4 vCPU Intel Xeon @ 2.10 GHz, no GPU. Building the index (embedding
 1,223 chunks) took 62 s; a full four-mode run takes about 110 s, almost all of it reranking.

@@ -197,8 +197,7 @@ You shouldn't by default. I hand-label 25 answers and report Cohen's kappa betwe
 judge and me. The judge scores claim by claim (is each claim supported by its cited
 source?), not one overall score, so when a number moves I can see why. Measured on 25
 answers I labelled myself: correctness matched exactly on 19 of 25 and within one point on
-21, Pearson 0.47, but Cohen's kappa on the 1-5 scale is only **0.10** and 0.29 for
-"correct (4+) or not". Abstention agrees on 24 of 25 (kappa 0.86), and faithfulness agrees
+21, Spearman 0.42, but Cohen's kappa on the 1-5 scale is only **0.10**. Abstention agrees on 24 of 25 (kappa 0.86), and faithfulness agrees
 on 25 of 25. I'd be careful with that: my labels were 24 fives and one 3, so there is
 almost nothing to rank, and a judge that always said 5 would match 24 of 25. Faithfulness
 has no negatives to test (neither of us found an unfaithful answer). The judge is

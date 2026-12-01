@@ -1,120 +1,105 @@
-"""Judge-vs-human agreement on hand-labelled Copilot answers.
+"""Judge-vs-human agreement: the numbers behind "can we trust the judge?".
 
-Pure stdlib. Inputs: the human labels exported from the review page
-(`{"labels": [{id, correctness, faithful, abstained}]}`) and judge scores per item
-(`{"items": [{id, correctness, faithfulness, abstained}]}` or a full answers run's `per_item`).
+Humans label ~25 answers with the same rubric the judge uses (see ``review.py``). This
+module compares those labels with the judge's verdicts from a run file.
+
+* Cohen's kappa: agreement on a yes/no question, corrected for the agreement two raters
+  would reach by chance. 0 = no better than chance, 1 = perfect.
+* Spearman: do the human and the judge rank answers' correctness (1-5) in the same order?
 """
 
 from __future__ import annotations
 
 import json
-import math
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
 
 
-def cohen_kappa(a: Sequence[object], b: Sequence[object]) -> float:
-    """Unweighted Cohen's kappa. NaN when chance agreement is 1 (no variation to measure)."""
+def cohens_kappa(a: Sequence[bool], b: Sequence[bool]) -> float | None:
+    """Kappa for two yes/no raters; None when it is undefined (both always give one answer)."""
+    if len(a) != len(b) or not a:
+        raise ValueError("need two equal-length, non-empty label lists")
     n = len(a)
-    po = sum(x == y for x, y in zip(a, b, strict=True)) / n
-    pe = sum((a.count(c) / n) * (b.count(c) / n) for c in set(a) | set(b))
-    return (po - pe) / (1 - pe) if pe < 1 else math.nan
+    observed = sum(x == y for x, y in zip(a, b, strict=True)) / n
+    pa, pb = sum(a) / n, sum(b) / n
+    expected = pa * pb + (1 - pa) * (1 - pb)
+    if expected == 1.0:
+        return None
+    return (observed - expected) / (1 - expected)
 
 
-def pearson(x: Sequence[float], y: Sequence[float]) -> float:
-    mx, my = sum(x) / len(x), sum(y) / len(y)
-    sxx = sum((a - mx) ** 2 for a in x)
-    syy = sum((b - my) ** 2 for b in y)
-    if sxx == 0 or syy == 0:
-        return math.nan
-    return sum((a - mx) * (b - my) for a, b in zip(x, y, strict=True)) / math.sqrt(sxx * syy)
+def _ranks(xs: Sequence[float]) -> list[float]:
+    order = sorted(range(len(xs)), key=lambda i: xs[i])
+    ranks = [0.0] * len(xs)
+    i = 0
+    while i < len(order):
+        j = i
+        while j + 1 < len(order) and xs[order[j + 1]] == xs[order[i]]:
+            j += 1
+        for k in range(i, j + 1):
+            ranks[order[k]] = (i + j) / 2 + 1  # ties share the average rank
+        i = j + 1
+    return ranks
 
 
-def _ranks(v: Sequence[float]) -> list[float]:
-    s = sorted(v)
-    return [sum(i + 1 for i, x in enumerate(s) if x == a) / s.count(a) for a in v]
+def spearman(a: Sequence[float], b: Sequence[float]) -> float | None:
+    """Rank correlation; None when either side never varies."""
+    if len(a) != len(b) or len(a) < 2:
+        raise ValueError("need two equal-length lists of at least 2 values")
+    ra, rb = _ranks(a), _ranks(b)
+    ma, mb = sum(ra) / len(ra), sum(rb) / len(rb)
+    cov = sum((x - ma) * (y - mb) for x, y in zip(ra, rb, strict=True))
+    va = sum((x - ma) ** 2 for x in ra)
+    vb = sum((y - mb) ** 2 for y in rb)
+    if va == 0 or vb == 0:
+        return None
+    return float(cov / (va * vb) ** 0.5)
 
 
-@dataclass
-class Agreement:
-    n: int
-    exact: int
-    within_one: int
-    human_mean: float
-    judge_mean: float
-    judge_lower: int
-    judge_higher: int
-    pearson: float
-    spearman: float
-    kappa_exact: float
-    kappa_ge4: float
-    faithful_agree: int
-    human_unfaithful: int
-    judge_unfaithful: int
-    abstain_agree: int
-    kappa_abstain: float
-    disagreements: list[dict[str, Any]]
+def category_kappa(a: Sequence[float], b: Sequence[float]) -> float | None:
+    """Unweighted kappa over any categories (here the 1-5 scores); None when undefined."""
+    n = len(a)
+    observed = sum(x == y for x, y in zip(a, b, strict=True)) / n
+    expected = sum((a.count(c) / n) * (b.count(c) / n) for c in set(a) | set(b))
+    return None if expected == 1.0 else (observed - expected) / (1 - expected)
 
 
-def compare(human: list[dict[str, Any]], judge: list[dict[str, Any]]) -> Agreement:
-    by_id = {j["id"]: j for j in judge}
-    pairs = [(h, by_id[h["id"]]) for h in human]  # KeyError if the judge never scored an item
-    hc = [h["correctness"] for h, _ in pairs]
-    jc = [j["correctness"] for _, j in pairs]
+def compare(
+    labels: Sequence[Mapping[str, object]], rows: Sequence[Mapping[str, object]]
+) -> dict[str, float | int | None]:
+    """Join human labels to judged rows by item id and compute agreement.
+
+    A human label has ``id``, ``correctness`` (1-5), ``faithful`` (bool), ``abstained`` (bool).
+    The judge counts as "faithful" when every claim it extracted was supported (score 1.0).
+    """
+    by_id = {str(r["id"]): r for r in rows}
+    pairs = [(lab, by_id[str(lab["id"])]) for lab in labels if str(lab["id"]) in by_id]
+    if not pairs:
+        raise ValueError("no label ids match the run's item ids")
+    human_f = [bool(lab["faithful"]) for lab, _ in pairs]
+    judge_f = [float(r["faithfulness"]) >= 1.0 for _, r in pairs]  # type: ignore[arg-type]
+    human_a = [bool(lab["abstained"]) for lab, _ in pairs]
+    judge_a = [bool(r["abstained"]) for _, r in pairs]
+    human_c = [float(lab["correctness"]) for lab, _ in pairs]  # type: ignore[arg-type]
+    judge_c = [float(r["correctness"]) for _, r in pairs]  # type: ignore[arg-type]
     n = len(pairs)
-    ha = [bool(h["abstained"]) for h, _ in pairs]
-    ja = [bool(j["abstained"]) for _, j in pairs]
-    hf = [bool(h["faithful"]) for h, _ in pairs]
-    jf = [j["faithfulness"] >= 1.0 for _, j in pairs]
-    return Agreement(
-        n=n,
-        exact=sum(a == b for a, b in zip(hc, jc, strict=True)),
-        within_one=sum(abs(a - b) <= 1 for a, b in zip(hc, jc, strict=True)),
-        human_mean=sum(hc) / n,
-        judge_mean=sum(jc) / n,
-        judge_lower=sum(b < a for a, b in zip(hc, jc, strict=True)),
-        judge_higher=sum(b > a for a, b in zip(hc, jc, strict=True)),
-        pearson=pearson(hc, jc),
-        spearman=pearson(_ranks(hc), _ranks(jc)),
-        kappa_exact=cohen_kappa(hc, jc),
-        kappa_ge4=cohen_kappa([x >= 4 for x in hc], [x >= 4 for x in jc]),
-        faithful_agree=sum(a == b for a, b in zip(hf, jf, strict=True)),
-        human_unfaithful=hf.count(False),
-        judge_unfaithful=jf.count(False),
-        abstain_agree=sum(a == b for a, b in zip(ha, ja, strict=True)),
-        kappa_abstain=cohen_kappa(ha, ja),
-        disagreements=[
-            {"id": h["id"], "human": h["correctness"], "judge": j["correctness"],
-             "human_abstained": h["abstained"], "judge_abstained": j["abstained"],
-             "note": h.get("note", "")}
-            for h, j in pairs
-            if h["correctness"] != j["correctness"] or bool(h["abstained"]) != bool(j["abstained"])
-        ],
-    )  # fmt: skip
+    return {
+        "n": n,
+        "faithful_kappa": cohens_kappa(human_f, judge_f),
+        "faithful_agreement": sum(x == y for x, y in zip(human_f, judge_f, strict=True)) / n,
+        "abstained_kappa": cohens_kappa(human_a, judge_a),
+        "correctness_spearman": spearman(human_c, judge_c),
+        "correctness_exact": sum(x == y for x, y in zip(human_c, judge_c, strict=True)) / n,
+        "correctness_within_1": sum(abs(x - y) <= 1 for x, y in zip(human_c, judge_c, strict=True))
+        / n,
+        "correctness_kappa": category_kappa(human_c, judge_c),
+        "judge_lower": sum(j < h for h, j in zip(human_c, judge_c, strict=True)),
+        "judge_higher": sum(j > h for h, j in zip(human_c, judge_c, strict=True)),
+        "correctness_mean_gap": sum(j - h for h, j in zip(human_c, judge_c, strict=True)) / n,
+    }
 
 
-def load(labels: Path, judge: Path) -> Agreement:
-    h = json.loads(labels.read_text(encoding="utf-8"))["labels"]
-    j = json.loads(judge.read_text(encoding="utf-8"))
-    return compare(h, j.get("items") or j["per_item"])
-
-
-def to_markdown(a: Agreement) -> str:
-    def f(x: float) -> str:
-        return "n/a" if math.isnan(x) else f"{x:.2f}"
-
-    rows = [
-        ("Correctness exact match", f"{a.exact}/{a.n}"),
-        ("Correctness within 1 point", f"{a.within_one}/{a.n}"),
-        ("Mean correctness, human / judge", f"{a.human_mean:.2f} / {a.judge_mean:.2f}"),
-        ("Judge lower / higher than human", f"{a.judge_lower} / {a.judge_higher}"),
-        ("Pearson / Spearman", f"{f(a.pearson)} / {f(a.spearman)}"),
-        ("Cohen's kappa, 1-5 exact", f(a.kappa_exact)),
-        ("Cohen's kappa, correct (>=4) vs not", f(a.kappa_ge4)),
-        ("Faithfulness agreement", f"{a.faithful_agree}/{a.n} (unfaithful: human "
-         f"{a.human_unfaithful}, judge {a.judge_unfaithful})"),
-        ("Abstention agreement", f"{a.abstain_agree}/{a.n} (kappa {f(a.kappa_abstain)})"),
-    ]  # fmt: skip
-    return "| Measure | Value |\n|---|---|\n" + "\n".join(f"| {k} | {v} |" for k, v in rows)
+def load_labels(path: Path) -> list[dict[str, object]]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    labels: list[dict[str, object]] = data["labels"] if isinstance(data, dict) else data
+    return [lab for lab in labels if lab.get("correctness") and lab.get("faithful") is not None]

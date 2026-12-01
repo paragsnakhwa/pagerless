@@ -1,27 +1,62 @@
-import math
+import pytest
 
-from pagerless_bench.agreement import cohen_kappa, compare
-
-
-def _h(i: str, c: int, faithful: bool = True, abstained: bool = False) -> dict:  # type: ignore[type-arg]
-    return {"id": i, "correctness": c, "faithful": faithful, "abstained": abstained}
+from pagerless_bench.agreement import cohens_kappa, compare, spearman
 
 
-def _j(i: str, c: int, faith: float = 1.0, abstained: bool = False) -> dict:  # type: ignore[type-arg]
-    return {"id": i, "correctness": c, "faithfulness": faith, "abstained": abstained}
+def test_kappa_perfect_and_chance() -> None:
+    assert cohens_kappa([True, False, True, False], [True, False, True, False]) == 1.0
+    assert cohens_kappa([True, True, False, False], [True, False, True, False]) == 0.0
 
 
-def test_compare_counts() -> None:
-    a = compare(
-        [_h("a", 5), _h("b", 5), _h("c", 3), _h("d", 5, abstained=True)],
-        [_j("a", 5), _j("b", 3), _j("c", 2), _j("d", 5, abstained=False)],
-    )
-    assert (a.n, a.exact, a.within_one) == (4, 2, 3)
-    assert (a.judge_lower, a.judge_higher) == (2, 0)
-    assert a.abstain_agree == 3 and a.faithful_agree == 4
-    assert [d["id"] for d in a.disagreements] == ["b", "c", "d"]
+def test_kappa_undefined_when_one_answer_only() -> None:
+    assert cohens_kappa([True, True], [True, True]) is None
 
 
-def test_kappa_perfect_and_degenerate() -> None:
-    assert cohen_kappa([1, 2, 1], [1, 2, 1]) == 1.0
-    assert math.isnan(cohen_kappa([True, True], [True, True]))
+def test_kappa_known_value() -> None:
+    # 20 items: both yes 15, both no 3, human yes/judge no 1, human no/judge yes 1
+    h = [True] * 16 + [False] * 4
+    j = [True] * 15 + [False] + [True] + [False] * 3
+    assert cohens_kappa(h, j) == pytest.approx(0.6875)
+
+
+def test_spearman_handles_ties_and_flat() -> None:
+    assert spearman([1, 2, 3, 4], [10, 20, 30, 40]) == pytest.approx(1.0)
+    assert spearman([1, 2, 3], [3, 2, 1]) == pytest.approx(-1.0)
+    assert spearman([1, 1, 1], [1, 2, 3]) is None
+    assert spearman([1, 2, 2, 3], [1, 2, 3, 3]) == pytest.approx(0.8333, abs=1e-3)
+
+
+def test_compare_joins_by_id() -> None:
+    labels = [
+        {"id": "a", "correctness": 5, "faithful": True, "abstained": False},
+        {"id": "b", "correctness": 2, "faithful": False, "abstained": False},
+        {"id": "c", "correctness": 4, "faithful": True, "abstained": True},
+    ]
+    rows = [
+        {"id": "a", "correctness": 5, "faithfulness": 1.0, "abstained": False},
+        {"id": "b", "correctness": 3, "faithfulness": 0.5, "abstained": False},
+        {"id": "c", "correctness": 4, "faithfulness": 1.0, "abstained": True},
+        {"id": "z", "correctness": 1, "faithfulness": 0.0, "abstained": False},
+    ]
+    out = compare(labels, rows)
+    assert out["n"] == 3
+    assert out["faithful_kappa"] == 1.0
+    assert out["correctness_within_1"] == 1.0
+    assert out["correctness_exact"] == pytest.approx(2 / 3)
+
+
+def test_category_kappa_and_direction() -> None:
+    from pagerless_bench.agreement import category_kappa
+
+    assert category_kappa([5, 3, 5], [5, 3, 5]) == 1.0
+    assert category_kappa([5, 5], [5, 5]) is None
+    rows = [
+        {"id": "a", "correctness": 3, "faithfulness": 1.0, "abstained": False},
+        {"id": "b", "correctness": 5, "faithfulness": 1.0, "abstained": False},
+    ]
+    labels = [
+        {"id": "a", "correctness": 5, "faithful": True, "abstained": False},
+        {"id": "b", "correctness": 5, "faithful": True, "abstained": False},
+    ]
+    out = compare(labels, rows)
+    assert (out["judge_lower"], out["judge_higher"]) == (1, 0)
