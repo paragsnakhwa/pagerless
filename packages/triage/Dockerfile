@@ -7,11 +7,13 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 COPY packages ./packages
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev --package pagerless-triage --no-editable
+    uv sync --locked --no-dev --package pagerless-triage --extra copilot --no-editable
 
 FROM python:3.12-slim
 COPY --from=build /app/.venv /app/.venv
-ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1
+# search_runbooks builds its BM25 index from the corpus on the first query (about a second).
+COPY corpus /app/corpus
+ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 PAGERLESS_CORPUS_DIR=/app/corpus
 USER nobody
 EXPOSE 8080
 CMD ["pagerless-triage", "webhook", "--port", "8080"]

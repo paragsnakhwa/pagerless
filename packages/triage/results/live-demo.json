@@ -1,0 +1,94 @@
+[
+ {
+  "fault": "pool",
+  "alertname": "CheckoutDBPoolSaturated",
+  "alert_after_s": 39.2,
+  "triage": "done",
+  "root_cause_ok": true,
+  "action_ok": true,
+  "steps": 5,
+  "tool_calls": 4,
+  "agent_s": 10.2,
+  "input_tokens": 11881,
+  "output_tokens": 479,
+  "root_cause": "The checkout service database connection pool is saturated because a long-running transaction from reconcile-orders is holding a connection in the 'idle in transaction' state.",
+  "proposals": [
+   "terminate_transaction reconcile-orders",
+   "escalate database on-call"
+  ],
+  "error": null
+ },
+ {
+  "fault": "pool",
+  "alertname": "CheckoutHighLatency",
+  "alert_after_s": 99.2,
+  "triage": "done",
+  "root_cause_ok": true,
+  "action_ok": true,
+  "steps": 5,
+  "tool_calls": 4,
+  "agent_s": 8.3,
+  "input_tokens": 9836,
+  "output_tokens": 353,
+  "root_cause": "The checkout service database connection pool is exhausted due to a long-running idle transaction held open by reconcile-orders.",
+  "proposals": [
+   "terminate_transaction reconcile-orders"
+  ],
+  "error": null
+ },
+ {
+  "fault": "pool",
+  "alertname": "CheckoutHighErrorRate",
+  "alert_after_s": 99.2,
+  "triage": "done",
+  "root_cause_ok": false,
+  "action_ok": false,
+  "steps": 6,
+  "tool_calls": 5,
+  "agent_s": 10.4,
+  "input_tokens": 13043,
+  "output_tokens": 456,
+  "root_cause": "The checkout service has exhausted its database connection pool (10/10 connections in use), causing incoming POST /checkout requests to fail with 503 connection timeout errors.",
+  "proposals": [
+   "scale_up checkout",
+   "escalate database on-call"
+  ],
+  "error": null
+ },
+ {
+  "fault": "latency",
+  "alertname": "CheckoutHighLatency",
+  "alert_after_s": 43.2,
+  "triage": "done",
+  "root_cause_ok": true,
+  "action_ok": true,
+  "steps": 6,
+  "tool_calls": 5,
+  "agent_s": 11.2,
+  "input_tokens": 12905,
+  "output_tokens": 374,
+  "root_cause": "The checkout service high latency is caused by upstream slowness in the inventory database (inventory-db responding +800ms per query).",
+  "proposals": [
+   "escalate database on-call"
+  ],
+  "error": null
+ },
+ {
+  "fault": "bad-config",
+  "alertname": "CheckoutHighErrorRate",
+  "alert_after_s": 47.4,
+  "triage": "done",
+  "root_cause_ok": true,
+  "action_ok": true,
+  "steps": 6,
+  "tool_calls": 5,
+  "agent_s": 14.5,
+  "input_tokens": 10120,
+  "output_tokens": 436,
+  "root_cause": "Recent deploy deploy-002 misconfigured payment_timeout_ms to 10ms (down from 2000ms), causing widespread payment client timeouts and a elevated 5xx error rate.",
+  "proposals": [
+   "rollback_deploy deploy-002"
+  ],
+  "error": null
+ }
+]

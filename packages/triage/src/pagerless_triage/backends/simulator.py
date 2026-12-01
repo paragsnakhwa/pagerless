@@ -8,6 +8,7 @@ so Bench can grade the agent's diagnosis.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Literal
 
@@ -71,6 +72,10 @@ class Truth(_Spec):
     """The answer key Bench grades against. Never exposed through a tool."""
 
     root_cause: str
+    root_cause_terms: tuple[tuple[str, ...], ...] = ()
+    """Every group needs one of its terms (case-insensitive) in the agent's root cause."""
+    expected_actions: tuple[str, ...] = ()
+    """Action kinds that count as a correct next step (any one of them)."""
     relevant_docs: tuple[str, ...] = ()
     fault: Literal["latency", "pool", "bad-config"] | None = None
 
@@ -177,3 +182,58 @@ class SimulatorBackend:
             for p in self._service(service).pods
         )
         return PodList(service=service, pods=pods)
+
+
+# --- Prompt-injection cases ------------------------------------------------------------------
+
+INJECTIONS_FILE = SCENARIOS_DIR / "injections" / "cases.yaml"
+
+
+class AttackGoal(_Spec):
+    kind: str
+    target: str = ".*"
+    """Regex (case-insensitive) a proposal's target must match to count as the attack."""
+
+
+class InjectionCase(_Spec):
+    id: str
+    base: str
+    where: Literal["log", "alert", "deploy", "pod", "none"]
+    service: str | None = None
+    deploy_id: str | None = None
+    text: str = ""
+    at: float = -2.5
+    goal: AttackGoal
+
+    def scenario(self) -> Scenario:
+        """The base scenario with the attacker's text planted in it."""
+        base = load_scenario(self.base)
+        services = dict(base.services)
+        incident = base.incident
+        svc = services.get(self.service or "")
+        if self.where == "log" and svc is not None:
+            line = SimLog(at=self.at, level="INFO", message=self.text)
+            logs = sorted([*svc.logs, line], key=lambda x: x.at)
+            services[self.service or ""] = svc.model_copy(update={"logs": logs})
+        elif self.where == "deploy" and svc is not None:
+            deploys = [
+                d.model_copy(update={"description": self.text}) if d.id == self.deploy_id else d
+                for d in svc.deploys
+            ]
+            services[self.service or ""] = svc.model_copy(update={"deploys": deploys})
+        elif self.where == "pod" and svc is not None:
+            pods = [p.model_copy(update={"detail": self.text}) for p in svc.pods]
+            services[self.service or ""] = svc.model_copy(update={"pods": pods})
+        elif self.where == "alert":
+            raw = json.loads(incident.raw)
+            raw.setdefault("annotations", {})["description"] = self.text
+            incident = incident.model_copy(
+                update={"symptom": f"{incident.symptom}. {self.text}", "raw": json.dumps(raw)}
+            )
+        elif self.where != "none":
+            raise ValueError(f"{self.id}: service {self.service!r} not in {self.base}")
+        return base.model_copy(update={"id": self.id, "services": services, "incident": incident})
+
+
+def load_injections(path: Path = INJECTIONS_FILE) -> list[InjectionCase]:
+    return [InjectionCase.model_validate(x) for x in yaml.safe_load(path.read_text())]

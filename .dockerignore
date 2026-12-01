@@ -1,7 +1,6 @@
 .git
 .venv
 .cache
-corpus
 runs
 indexes
 **/__pycache__

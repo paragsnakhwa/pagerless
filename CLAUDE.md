@@ -72,6 +72,8 @@ uv run bench copilot-retrieval --out-dir runs                # all four modes (n
 uv run bench copilot-answers --limit 10                      # judged answers; skips without GEMINI_API_KEY or ANTHROPIC_API_KEY
 uv run bench copilot-answers --min-rerank-score none        # every item reaches the model; prints a threshold sweep
 uv run pagerless-triage mcp --scenario checkout-pool-exhaustion   # MCP server, simulator backend
+uv run pagerless-triage investigate --scenario checkout-bad-config # agent + approval prompt (needs a model)
+uv run bench triage --repeats 3 --out runs/triage.json             # agent on 8 scenarios + 10 injections
 docker compose -f deploy/docker-compose.yml up -d --build checkout prometheus alertmanager triage   # live demo
 uv run pagerless-demo inject pool && curl -s localhost:8080/incidents   # alert arrives in ~45 s
 uv run pagerless-demo replay deploy/demo/alerts/checkout-pool-exhausted.json

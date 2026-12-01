@@ -197,7 +197,11 @@ class Gateway:
         temperature: float,
     ) -> GatewayResult:
         scope = text = None
-        if self._cache is not None and self._cacheable(temperature):
+        # Multi-turn conversations (agent loops) are never cached: the embedder sees only the
+        # first ~512 tokens, which barely change between steps, so a semantic hit would
+        # return an earlier step's reply.
+        multi_turn = any(m.role is Role.ASSISTANT for m in messages)
+        if self._cache is not None and self._cacheable(temperature) and not multi_turn:
             system = "\n\n".join(m.content for m in messages if m.role is Role.SYSTEM)
             text = "\n".join(
                 f"{m.role.value}: {m.content}" for m in messages if m.role is not Role.SYSTEM

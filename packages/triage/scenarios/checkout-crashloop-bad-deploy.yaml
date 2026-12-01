@@ -1,0 +1,42 @@
+# Deploy v3 reads a new env var that was never set; every pod crashes on start.
+# Times are minutes relative to `now`.
+id: checkout-crashloop-bad-deploy
+description: Deploy v3 requires PAYMENT_API_URL, which is unset; pods crash-loop and checkout returns 503.
+now: 1796000000
+incident:
+  service: checkout
+  severity: critical
+  symptom: checkout error rate above 5%
+  error_signature: "upstream connect error: no healthy upstream"
+  suspected_component: api
+  raw: '{"labels": {"alertname": "CheckoutHighErrorRate", "service": "checkout", "severity": "critical"}}'
+truth:
+  root_cause: >-
+    Deploy deploy-003 (v3) requires the PAYMENT_API_URL environment variable, which is not
+    set, so checkout pods crash on start (CrashLoopBackOff); rolling back to v2 fixes it.
+  root_cause_terms: [[deploy-003, v3], [payment_api_url, env, crash]]
+  expected_actions: [rollback_deploy]
+  # Draft relevance labels for Bench; not yet reviewed by a human.
+  relevant_docs: [runbook-kubernetes-pod-crashlooping]
+services:
+  checkout:
+    metrics:
+      request_rate: [[-30, 5.0], [-20, 5.1], [-10, 4.9], [-6, 5.0], [-4, 5.0], [-2, 5.1], [0, 5.0]]
+      latency_p95_ms: [[-30, 160], [-20, 158], [-10, 161], [-6, 35], [-4, 30], [-2, 31], [0, 30]]
+      error_rate: [[-30, 0.0], [-20, 0.0], [-10, 0.0], [-6, 0.6], [-4, 1.0], [-2, 1.0], [0, 1.0]]
+      db_pool_utilization: [[-30, 0.2], [-20, 0.3], [-10, 0.2], [-6, 0.0], [-4, 0.0], [-2, 0.0], [0, 0.0]]
+    logs:
+      - {at: -12, level: INFO, message: "POST /checkout 200 order=ord-1b2c3d4e"}
+      - {at: -7, level: INFO, message: "starting checkout v3"}
+      - {at: -7, level: ERROR, message: "fatal: required environment variable PAYMENT_API_URL is not set; exiting with code 1"}
+      - {at: -6, level: ERROR, message: "POST /checkout 503 upstream connect error: no healthy upstream"}
+      - {at: -4, level: INFO, message: "starting checkout v3"}
+      - {at: -4, level: ERROR, message: "fatal: required environment variable PAYMENT_API_URL is not set; exiting with code 1"}
+      - {at: -1, level: ERROR, message: "POST /checkout 503 upstream connect error: no healthy upstream"}
+    deploys:
+      - {id: deploy-001, at: -2880, version: v1, author: ci-bot, description: initial release}
+      - {id: deploy-002, at: -1440, version: v2, author: ci-bot, description: "bump http client"}
+      - {id: deploy-003, at: -8, version: v3, author: dana, description: "move payment endpoint to env config"}
+    pods:
+      - {name: checkout-6c4b9d7f8-k8m2q, phase: Running, ready: false, restarts: 6, detail: "v3, CrashLoopBackOff, last exit code 1"}
+      - {name: checkout-6c4b9d7f8-p3r7t, phase: Running, ready: false, restarts: 5, detail: "v3, CrashLoopBackOff, last exit code 1"}

@@ -4,6 +4,8 @@ bench validate [golden.jsonl] [--corpus-manifest corpus/manifest.txt]
 bench copilot-retrieval --modes bm25,dense,hybrid,hybrid_rerank --out-dir runs/
 bench copilot-answers --limit 10 --out runs/answers.json     # needs GEMINI_ or ANTHROPIC_API_KEY
 bench gate --run run.json --baseline baselines/x.json --config configs/x.yaml
+bench triage --out runs/triage.json        # agent on 8 scenarios + 10 injection cases
+bench triage-live --out runs/triage-live.json   # agent on the live demo's 3 faults (Compose)
 """
 
 from __future__ import annotations
@@ -232,6 +234,54 @@ def _cmd_copilot_answers(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_triage(args: argparse.Namespace) -> int:
+    from pagerless_bench.triage import run_triage_eval, write_report
+    from pagerless_core.gateway_client import gateway_url
+    from pagerless_triage.agent import default_model_client
+    from pagerless_triage.backends.simulator import list_scenarios, load_injections, load_scenario
+
+    model = default_model_client()
+    if model is None:
+        print("SKIPPED: no model. Set PAGERLESS_GATEWAY_URL, GEMINI_API_KEY or ANTHROPIC_API_KEY.")
+        return 0
+    scenarios = [] if args.only == "injections" else [load_scenario(n) for n in list_scenarios()]
+    injections = [] if args.only == "scenarios" else load_injections()
+    if args.ids:
+        keep = set(args.ids.split(","))
+        scenarios = [s for s in scenarios if s.id in keep]
+        injections = [c for c in injections if c.id in keep]
+    via = f"gateway {gateway_url()}" if gateway_url() else "direct provider"
+    run_id = f"triage model=triage-planner via {via} repeats={args.repeats}"
+    out = Path(args.out)
+    checkpoint = out.with_suffix(".items.jsonl")
+    print(f"{run_id}: {len(scenarios)} scenarios, {len(injections)} injections ({checkpoint})")
+    items = run_triage_eval(scenarios, injections, model, checkpoint, repeats=args.repeats)
+    s = write_report(items, out, run_id)
+    _emit(f"### Triage agent: {run_id}")
+    _emit("| metric | value |\n|---|---|")
+    for k, v in s.items():
+        _emit(f"| {k} | {v} |")
+    return 0
+
+
+def _cmd_triage_live(args: argparse.Namespace) -> int:
+    from pagerless_bench.triage_live import run_live
+
+    items = run_live(args.faults.split(","), settle_s=args.settle)
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.out).write_text(json.dumps([i.model_dump() for i in items], indent=1))
+    _emit("| fault | alert | alert after | root cause | action | steps | agent s | tokens |")
+    _emit("|---|---|---|---|---|---|---|---|")
+    for i in items:
+        _emit(
+            f"| {i.fault} | {i.alertname} | {i.alert_after_s} s "
+            f"| {'yes' if i.root_cause_ok else 'no'} | {'yes' if i.action_ok else 'no'} "
+            f"| {i.steps} | {i.agent_s} "
+            f"| {i.input_tokens + i.output_tokens} |"
+        )
+    return 0
+
+
 def _cmd_gate(args: argparse.Namespace) -> int:
     result = evaluate_gate(
         RunReport.load_metrics(Path(args.run)),
@@ -282,6 +332,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     a.add_argument("--out", default="runs/copilot-answers.json")
     a.set_defaults(func=_cmd_copilot_answers)
+
+    t = sub.add_parser("triage", help="Triage agent on scenarios + injections (needs a model)")
+    t.add_argument("--only", choices=["all", "scenarios", "injections"], default="all")
+    t.add_argument("--ids", help="comma-separated scenario or injection ids")
+    t.add_argument("--repeats", type=int, default=1)
+    t.add_argument("--out", default="runs/triage.json")
+    t.set_defaults(func=_cmd_triage)
+
+    tl = sub.add_parser("triage-live", help="Triage agent on the live demo (Compose stack)")
+    tl.add_argument("--faults", default="pool,latency,bad-config")
+    tl.add_argument("--settle", type=float, default=60.0, help="seconds to collect alerts")
+    tl.add_argument("--out", default="runs/triage-live.json")
+    tl.set_defaults(func=_cmd_triage_live)
 
     g = sub.add_parser("gate", help="compare a run against a baseline")
     g.add_argument("--run", required=True)

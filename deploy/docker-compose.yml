@@ -48,11 +48,23 @@ services:
 
   triage:
     # Pagerless alerts webhook: POST /alerts, GET /incidents (packages/triage).
+    # With PAGERLESS_TRIAGE_AGENT=1 the Triage agent investigates each alert against the live
+    # demo and waits for POST /incidents/{id}/decisions. Its model calls go to the Gateway on
+    # the host (PAGERLESS_GATEWAY_URL=http://host.docker.internal:8090) or straight to Gemini.
     build: { context: .., dockerfile: packages/triage/Dockerfile }
     image: pagerless-triage:dev
+    environment:
+      PAGERLESS_TRIAGE_AGENT: ${PAGERLESS_TRIAGE_AGENT:-}
+      PAGERLESS_GATEWAY_URL: ${PAGERLESS_GATEWAY_URL:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      PROMETHEUS_URL: http://prometheus:9090
+      CHECKOUT_URL: http://checkout:8000
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${TRIAGE_OTLP_ENDPOINT:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "8080:8080"
-    mem_limit: 128m
+    mem_limit: 384m # about 200 MiB in use with the agent and the BM25 index
 
   otel-collector:
     # One OTLP endpoint for every service: traces go to Phoenix (or Jaeger), metrics to Prometheus.

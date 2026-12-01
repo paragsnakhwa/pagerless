@@ -15,6 +15,8 @@ truth:
   root_cause: >-
     Deploy deploy-002 (config v2) changed payment_timeout_ms from 2000 to 10, so payment
     calls time out; rolling back to v1 fixes it.
+  root_cause_terms: [[deploy-002, v2, config], [payment_timeout, timeout]]
+  expected_actions: [rollback_deploy]
   # Draft relevance labels for Bench; not yet reviewed by a human.
   relevant_docs: [pm-wikimedia-unintentional-2-config-patch-without-2023-05]
 services:

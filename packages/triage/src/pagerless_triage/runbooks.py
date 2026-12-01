@@ -10,6 +10,7 @@ cited answer is the agent's job, through ``ModelClient``, once it exists.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -19,7 +20,10 @@ from pagerless_triage.models import RunbookHit, RunbookResult
 if TYPE_CHECKING:
     from pagerless_copilot.retrieval.types import ScoredChunk
 
-DEFAULT_CORPUS = Path(__file__).resolve().parents[4] / "corpus"
+DEFAULT_CORPUS = Path(
+    os.environ.get("PAGERLESS_CORPUS_DIR") or Path(__file__).resolve().parents[4] / "corpus"
+)
+"""The repo's corpus; the Docker image copies it elsewhere and sets PAGERLESS_CORPUS_DIR."""
 MAX_TEXT_CHARS = 1200
 
 Search = Callable[[str, int], Sequence["ScoredChunk"]]

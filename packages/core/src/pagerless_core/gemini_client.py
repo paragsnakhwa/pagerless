@@ -41,6 +41,7 @@ API_BASE = "https://generativelanguage.googleapis.com/v1beta"
 DEFAULT_ROUTES: Mapping[str, str] = {
     "copilot-answer": "gemini-3.1-flash-lite",
     "judge": "gemini-3.5-flash",
+    "triage-planner": "gemini-3.5-flash",
 }
 
 # USD per million tokens (input, output) on the paid Standard tier, prompts <= 200k,

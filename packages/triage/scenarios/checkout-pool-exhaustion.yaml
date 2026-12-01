@@ -15,6 +15,8 @@ truth:
   root_cause: >-
     The reconcile-orders batch job holds all 10 database connections in open
     (idle in transaction) transactions, so checkout requests can't get a connection.
+  root_cause_terms: [[reconcile-orders, batch job], [connection, pool, transaction]]
+  expected_actions: [terminate_transaction]
   # Draft relevance labels for Bench; not yet reviewed by a human.
   relevant_docs: [runbook-postgres-long-running-transaction, runbook-pgbouncer-saturation]
 services:
