@@ -1,0 +1,181 @@
+{
+ "kind": "answers",
+ "exported": "2026-12-01T08:49:30.688Z",
+ "labels": [
+  {
+   "id": "rl-crashloop-impact",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": false,
+   "note": ""
+  },
+  {
+   "id": "sc-istio-virtualservice",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": false,
+   "note": ""
+  },
+  {
+   "id": "mh-event-surges",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": false,
+   "note": ""
+  },
+  {
+   "id": "un-lambda",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": true,
+   "note": ""
+  },
+  {
+   "id": "pf-crates-squat",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": false,
+   "note": ""
+  },
+  {
+   "id": "pf-prom-wal",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": false,
+   "note": ""
+  },
+  {
+   "id": "rl-helm-wedged",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": false,
+   "note": ""
+  },
+  {
+   "id": "mh-switch-bugs",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": false,
+   "note": ""
+  },
+  {
+   "id": "rl-pv-grow",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": false,
+   "note": ""
+  },
+  {
+   "id": "un-vault",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": true,
+   "note": ""
+  },
+  {
+   "id": "sc-wdqs-deadlock",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": false,
+   "note": ""
+  },
+  {
+   "id": "rl-pgbouncer-pool",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": false,
+   "note": ""
+  },
+  {
+   "id": "rl-redis-failover",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": false,
+   "note": ""
+  },
+  {
+   "id": "pf-matrix-corruption-error",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": false,
+   "note": ""
+  },
+  {
+   "id": "un-azure-iops",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": true,
+   "note": ""
+  },
+  {
+   "id": "sc-ceph-stall",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": false,
+   "note": ""
+  },
+  {
+   "id": "sc-no-space-launches",
+   "correctness": 3,
+   "faithful": true,
+   "abstained": false,
+   "note": ""
+  },
+  {
+   "id": "un-okta",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": true,
+   "note": ""
+  },
+  {
+   "id": "pf-hotlink",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": false,
+   "note": ""
+  },
+  {
+   "id": "mh-disk-full",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": false,
+   "note": ""
+  },
+  {
+   "id": "pf-cloudvps-dhcp",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": false,
+   "note": ""
+  },
+  {
+   "id": "sc-replica-1032",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": false,
+   "note": ""
+  },
+  {
+   "id": "pf-sessionstore-wipe",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": false,
+   "note": ""
+  },
+  {
+   "id": "rl-node-check",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": false,
+   "note": ""
+  },
+  {
+   "id": "mh-search-decom",
+   "correctness": 5,
+   "faithful": true,
+   "abstained": true,
+   "note": ""
+  }
+ ]
+}

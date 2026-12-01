@@ -1,0 +1,813 @@
+{
+ "run": "packages/bench/results/judged-run-2026-11-30.json",
+ "model": "gemma-4-31b-it",
+ "served": [
+  "gemma-4-31b-it"
+ ],
+ "tokens_in_out_this_session": [
+  142083,
+  177424
+ ],
+ "second_judge": [
+  {
+   "id": "rl-helm-wedged",
+   "category": "runbook_lookup",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer is highly accurate and detailed. It follows the specific remediation steps provided in the retrieved context, which directly implements the high-level instructions in the reference answer (gathering history, clearing the stuck release, and verifying). It also correctly includes the warning against using `helm rollback` as specified in the context."
+  },
+  {
+   "id": "rl-patroni-drain",
+   "category": "runbook_lookup",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer is highly accurate and follows the provided runbook precisely. It covers all the key steps mentioned in the reference answer: stopping chef-client, taking the node out of load balancing (including the nofailover tag to prevent promotion), and removing it from the cluster. While it omits the 'Diagnose' step mentioned in the reference answer, the prompt asks how to take a 'misbehaving' replica out of service, implying the diagnosis has already occurred. The assistant's answer is more detailed than the reference answer and is fully supported by the retrieved context."
+  },
+  {
+   "id": "rl-pg-trace-txn",
+   "category": "runbook_lookup",
+   "answerable": true,
+   "correctness": 3,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the first step of the process (querying pg_stat_activity) based on the provided context. However, it fails to include the critical subsequent steps mentioned in the reference answer: finding the PgBouncer instance and resolving the PgBouncer port and client address to the actual application process and user. The assistant presents the first step as the complete solution for identifying the process and user, whereas the reference answer indicates this is only the starting point."
+  },
+  {
+   "id": "rl-xid-first-step",
+   "category": "runbook_lookup",
+   "answerable": true,
+   "correctness": 3,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the first step as requested by the question and as stated in the reference answer and context. However, the reference answer provides a more comprehensive sequence of actions (letting vacuum advance xmin, running a manual vacuum on tables with the oldest relfrozenxid, and tuning autovacuum workers/cost delay) which the assistant omitted."
+  },
+  {
+   "id": "rl-pv-grow",
+   "category": "runbook_lookup",
+   "answerable": true,
+   "correctness": 4,
+   "faithfulness": 1.0,
+   "citation_accuracy": 0.875,
+   "abstained": false,
+   "rationale": "The assistant correctly identified 5 of the 7 options listed in the reference answer. The missing options (export data and rebalance data) were not present in the provided context. The assistant also provided accurate steps for resizing. However, the citation for the 'Purge the volume' claim was incorrect, as it pointed to the 'Migrate data to a new, larger volume' section instead of the 'Purge volume' section."
+  },
+  {
+   "id": "rl-cpu-throttle-limits",
+   "category": "runbook_lookup",
+   "answerable": true,
+   "correctness": 3,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly answers the primary question and explains the nature of the alert. However, it misses key diagnostic steps explicitly mentioned in both the reference answer and the retrieved context: checking if CPU requests match usage and checking the node kernel version."
+  },
+  {
+   "id": "rl-node-check",
+   "category": "runbook_lookup",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer perfectly matches the diagnostic steps provided in both the reference answer and the retrieved context. While the reference answer includes a final step to fix or replace the node, the user's question specifically asked how to 'find out why' the node is not ready, which the assistant answered completely."
+  },
+  {
+   "id": "rl-readiness-probe",
+   "category": "runbook_lookup",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer is highly accurate and comprehensive. It covers every point mentioned in the reference answer (readiness probe failure, kubectl get pod, describe pod, logs, probe settings, and resources) and expands upon them using the detailed diagnostic steps provided in the retrieved context. All claims are directly supported by the provided runbook."
+  },
+  {
+   "id": "rl-redis-failover",
+   "category": "runbook_lookup",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer covers all the key points mentioned in the reference answer: the 3-node cluster size, the use of Redis Sentinel, the traffic flow to the primary, asynchronous replication to two replicas, the promotion of a replica upon primary failure, and the role of sentinels in directing clients to the new primary. It also provides additional correct details from the provided context regarding replica failure and total cluster failure."
+  },
+  {
+   "id": "rl-sidekiq-purge-user",
+   "category": "runbook_lookup",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer covers all the requirements of the reference answer: using the admin Sidekiq queues API, the DELETE method, the specific endpoint, the required parameters (user and worker_class), and the use of the shard queue from routing rules. It also includes additional helpful operational details found in the provided context."
+  },
+  {
+   "id": "rl-gitaly-first",
+   "category": "runbook_lookup",
+   "answerable": true,
+   "correctness": 3,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the initial steps of checking the file server's status and investigating a reboot. However, it misses several key requirements from the reference answer: it fails to mention checking for zero-size object files (which is part of the reboot check), reading the Gitaly logs, and confirming that the Gitaly process is running."
+  },
+  {
+   "id": "rl-pgbouncer-pool",
+   "category": "runbook_lookup",
+   "answerable": true,
+   "correctness": 2,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant provided troubleshooting steps for the 'Too many Sidekiq connections' section of the runbook. However, the reference answer specifically points to the 'Imbalance on pgbouncer connections' section (checking the PgBouncer overview dashboard for uneven distribution caused by a node being down). The assistant completely missed the primary troubleshooting step identified in the ground truth."
+  },
+  {
+   "id": "rl-no-leader",
+   "category": "runbook_lookup",
+   "answerable": true,
+   "correctness": 3,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly answers 'No' and explains the reasoning (potential data loss) and the desired outcome (recover in place). However, it misses the critical operational steps specified in the reference answer and the runbook: disabling chef and pausing Patroni before attempting recovery."
+  },
+  {
+   "id": "rl-node-disk-cause",
+   "category": "runbook_lookup",
+   "answerable": true,
+   "correctness": 3,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the components that consume disk space and correctly identifies container ephemeral storage as the common culprit. However, it fails to provide the cleanup method for ephemeral storage (finding and cleaning/limiting the pods writing to it) as specified in the reference answer. Instead, it provides mitigation steps for removing images, which the reference answer explicitly notes are already handled by Kubelet."
+  },
+  {
+   "id": "rl-etcd-health",
+   "category": "runbook_lookup",
+   "answerable": true,
+   "correctness": 4,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant provides the correct technical steps and commands found in the retrieved context to check etcd health. However, it is slightly less complete than the reference answer because it does not mention performing 'member checks' or confirming that enough members are up for 'quorum' (although quorum is mentioned in the 'Meaning' section of the context)."
+  },
+  {
+   "id": "rl-crashloop-impact",
+   "category": "runbook_lookup",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 0.0,
+   "abstained": false,
+   "rationale": "The assistant's answer is factually identical to the reference answer and is fully supported by the provided context. However, the assistant cited the '#meaning' section/title of the document for all claims, whereas the information is actually located under the '## Impact' section of that document. Therefore, while the claims are supported by the context, the specific citations are technically incorrect."
+  },
+  {
+   "id": "rl-es-ilm",
+   "category": "runbook_lookup",
+   "answerable": true,
+   "correctness": 4,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the sequence of steps and the API calls for retrieving the lifecycle setting and the policy details. However, it omits the specific command `GET _cat/indices` mentioned in the reference answer for the first step of identifying the index."
+  },
+  {
+   "id": "rl-helm-after",
+   "category": "runbook_lookup",
+   "answerable": true,
+   "correctness": 3,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant provides actionable steps found in the retrieved context. However, it misses the core substance of the reference answer: the conceptual understanding that Helm is now one revision behind and the specific requirement to check what a 'dry run' or 'auto-deploy' will show to identify potential state mismatches (e.g., rolled-back config changes still on the cluster). While the assistant mentions rerunning the CI job, it fails to explain the 'why' (the revision lag) and the specific 'dry run' check emphasized in the reference answer."
+  },
+  {
+   "id": "rl-redis-slow-cmd",
+   "category": "runbook_lookup",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer captures all the key points of the reference answer: that Redis is single-threaded in its core loop and that a slow command delays other queued commands. It is fully supported by the provided context."
+  },
+  {
+   "id": "rl-replicas-short",
+   "category": "runbook_lookup",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 0.0,
+   "abstained": false,
+   "rationale": "The assistant's answer is highly accurate and comprehensive. It covers all the key steps mentioned in the reference answer (describing the deployment, checking declared vs available replicas, and inspecting pod status) and expands upon them using the detailed diagnostic steps provided in the retrieved runbook. While the assistant cited the '#impact' section of the runbook for all claims, the information is actually located in the 'Diagnosis' section of that same document; however, the claims themselves are fully supported by the provided context."
+  },
+  {
+   "id": "pf-matrix-restore-size",
+   "category": "postmortem_fact",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly answered both parts of the question (dataset size and outage duration) using the provided context, matching the reference answer. It also provided additional specific timestamps found in the context."
+  },
+  {
+   "id": "pf-matrix-corruption-error",
+   "category": "postmortem_fact",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identified the specific cryptic error message mentioned in the text and the reference answer."
+  },
+  {
+   "id": "pf-binder-504",
+   "category": "postmortem_fact",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies that launches were failing and builds were working in late September 2017, and correctly identifies the 504 Timeout error. While it omits the detail about idle users and the specific nginx path mentioned in the reference answer, it fully and accurately answers the specific question asked ('builds or launches?')."
+  },
+  {
+   "id": "pf-binder-culler",
+   "category": "postmortem_fact",
+   "answerable": true,
+   "correctness": 4,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the two components that were updated (the idle-culler script and kubespawner) which led to the outages. However, it is less detailed than the reference answer, which specifies the exact nature of the failures: a bug in the culler script that flooded the Hub with requests and a resource leak in the kubespawner update."
+  },
+  {
+   "id": "pf-binder-nologs",
+   "category": "postmortem_fact",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the fix (removing the node) and the reason (lack of preferred addresses/IP address), which aligns perfectly with the reference answer and the provided context. Although the answer is truncated at the end, the core answer to the question is fully provided in the first two sentences."
+  },
+  {
+   "id": "pf-crates-squat",
+   "category": "postmortem_fact",
+   "answerable": true,
+   "correctness": 4,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant answer is highly accurate and provides more detail than the reference answer regarding the operational incident and the specific actions taken. However, it omits a key detail mentioned in the reference answer: that the packages were empty and contained a README instructing users to contact the account holder."
+  },
+  {
+   "id": "pf-crates-index-push",
+   "category": "postmortem_fact",
+   "answerable": true,
+   "correctness": 3,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the high-level cause (a bug and a GitHub outage) as stated in the context and reference answer. However, it misses the specific technical details provided in the reference answer: that the index upload code returned success despite the git push failing, which caused the job to be dropped from the queue."
+  },
+  {
+   "id": "pf-rustup-fmt",
+   "category": "postmortem_fact",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly answered both parts of the question: what was broken (proxying of rustfmt and cargo-fmt) and the duration of the impact on CI jobs (approximately 47 minutes). This aligns perfectly with the reference answer and the provided context."
+  },
+  {
+   "id": "pf-cargo-serde",
+   "category": "postmortem_fact",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identified the crate mentioned in the context and reference answer."
+  },
+  {
+   "id": "pf-papal-traffic",
+   "category": "postmortem_fact",
+   "answerable": true,
+   "correctness": 3,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identified the peak and sustained request rates and the multiplier relative to usual traffic. However, it omitted the CDN egress bandwidth (134 Gbit/s) and the fact that it doubled the previous record, both of which were included in the reference answer."
+  },
+  {
+   "id": "pf-wp-redirect",
+   "category": "postmortem_fact",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer accurately captures both parts of the question (the cause of the redirect and the reason for the slow ramp-up) and aligns perfectly with both the reference answer and the provided context."
+  },
+  {
+   "id": "pf-cloudvps-dhcp",
+   "category": "postmortem_fact",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the cause (package cleanup removing isc-dhcp-client) and the mechanism (IP lease expiration) as specified in both the reference answer and the retrieved context. While it does not mention the proxies and monitoring VMs specifically, it accurately answers the 'why' of the network loss."
+  },
+  {
+   "id": "pf-gitlab-restore",
+   "category": "postmortem_fact",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer accurately captures the cause of the data loss as described in both the reference answer and the provided context. It provides additional specific details (dates and times) that are supported by the context."
+  },
+  {
+   "id": "pf-s6-dimm",
+   "category": "postmortem_fact",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer is fully supported by the context and matches the substance of the reference answer, including the cause (bad DIMM) and all corrective actions (reboot, restart MariaDB, failover to db1173, and depooling db1131)."
+  },
+  {
+   "id": "pf-kyverno",
+   "category": "postmortem_fact",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 0.5,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the cause of the API unresponsiveness (system-wide renaming of Kyverno policies) as stated in both the reference answer and the retrieved context. It provides additional detail from the context regarding the lifted resource limits. While it omits the detail from the reference answer that the change could not be rolled back, that detail is a consequence of the API being unresponsive rather than the cause of it, and thus the assistant's answer is a complete and accurate response to the specific question asked."
+  },
+  {
+   "id": "pf-sessionstore-wipe",
+   "category": "postmortem_fact",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 0.8,
+   "abstained": false,
+   "rationale": "The assistant's answer contains all the key information present in the reference answer (disk exhaustion leading to loss of quorum, and restoration via wiping storage/removing sessions). It provides additional correct details from the context. One citation is technically incorrect as it points to the 'Splunk On Call alerts' section instead of the 'Conclusions' section, but the claim itself is supported by the document."
+  },
+  {
+   "id": "pf-gerrit-upgrade",
+   "category": "postmortem_fact",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the cause of the issue (root partition filling up leading to index write failures), which directly answers the 'why' in the question. While the reference answer also mentions the resolution (moving data to a dedicated partition), the assistant's answer is factually complete regarding the cause."
+  },
+  {
+   "id": "pf-hotlink",
+   "category": "postmortem_fact",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer is fully supported by the provided context and matches the reference answer in substance."
+  },
+  {
+   "id": "pf-prom-wal",
+   "category": "postmortem_fact",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the cause of the failure (corrupted WAL/chunks_head directories) as stated in both the reference answer and the retrieved context. It also provides the hypothesis for the corruption found in the context. While it does not mention the duration of the outage or the fix, the question specifically asked 'Why' it wouldn't start, which the assistant answered accurately."
+  },
+  {
+   "id": "pf-mwk8s-cert",
+   "category": "postmortem_fact",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer is perfectly aligned with the reference answer and the provided context. It correctly identifies the cause (change to global Kubernetes defaults) and the specific mechanism (switching to cert-manager certificates) that led to the wrong certificate being served."
+  },
+  {
+   "id": "sc-php-fpm-idle",
+   "category": "symptom_to_cause",
+   "answerable": true,
+   "correctness": 3,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the cause related to logging and eventgate-analytics (one of the three causes listed in the reference answer) based on the provided context. However, it misses the other two causes (uncached API calls and overloaded database) because they were not included in the retrieved context. It also includes several hypotheses from the specific incident that are not part of the reference answer's summary of causes."
+  },
+  {
+   "id": "sc-extension1-overload",
+   "category": "symptom_to_cause",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer accurately reflects the information in the reference answer and the provided context. It correctly identifies the chain of events: s4 overload leading to x1 failure, which in turn triggered the circuit breaker to protect application servers."
+  },
+  {
+   "id": "sc-launch-too-long",
+   "category": "symptom_to_cause",
+   "answerable": true,
+   "correctness": 4,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the primary cause mentioned in the reference answer (launch timeout and KubeSpawner bug leading to orphaned pods). However, it misses the second cause mentioned in the reference answer (\"in another incident pod shutdown stopped working\"), which is detailed in the [pm-mybinder-podsnips-aplenty-2018-07] context."
+  },
+  {
+   "id": "sc-master-not-discovered",
+   "category": "symptom_to_cause",
+   "answerable": true,
+   "correctness": 3,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the first cause mentioned in the reference answer (nodes being removed/firewalled during decommission). However, it completely misses the second cause mentioned in the reference answer (a restarted master-eligible node coming back with stale state causing split-brain), which is supported by the Cirrussearch outage documents in the context."
+  },
+  {
+   "id": "sc-local-quorum",
+   "category": "symptom_to_cause",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer perfectly matches the substance of the reference answer and is fully supported by the provided context."
+  },
+  {
+   "id": "sc-redis-max-clients",
+   "category": "symptom_to_cause",
+   "answerable": true,
+   "correctness": 2,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant provides meta-information about the previous occurrence (that it wasn't in the runbook and that Taavi V\u00e4\u00e4n\u00e4nen knew about it), but it fails to answer the actual question of 'what happened'. The reference answer specifies the technical nature of the event: that Redis hit its limit of active connections, refused new ones intermittently for an hour, and was restarted manually. The assistant completely omits these key details."
+  },
+  {
+   "id": "sc-wdqs-deadlock",
+   "category": "symptom_to_cause",
+   "answerable": true,
+   "correctness": 3,
+   "faithfulness": 0.6666666666666666,
+   "citation_accuracy": 0.6666666666666666,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the component (Blazegraph) and the symptom (deadlock), but it misses the specific root cause mentioned in the reference answer (a thread management bug caused by heavy load exhausting thread pools). Additionally, the assistant claims the crash is the 'likely cause,' whereas the provided context explicitly states, 'We don't know the root cause of the issue yet,' making that specific claim unsupported by a literal reading of the text."
+  },
+  {
+   "id": "sc-terminating-pods",
+   "category": "symptom_to_cause",
+   "answerable": true,
+   "correctness": 1,
+   "faithfulness": 0.6666666666666666,
+   "citation_accuracy": 1.0,
+   "abstained": true,
+   "rationale": "The assistant failed to identify the correct fix. The reference answer states that the outage was fixed by recycling all nodes. This is supported by the context in [pm-wikimedia-wmcs-network-problems-2024-11], which mentions that 'Restarting the control and worker nodes restored the network'. The assistant incorrectly claimed that the sources did not state the fix for the incident involving pods stuck in Terminating/ContainerCreating and Hub timeouts, and instead provided a fix for a different, unrelated incident."
+  },
+  {
+   "id": "sc-flink-oom-lag",
+   "category": "symptom_to_cause",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 0.7142857142857143,
+   "abstained": false,
+   "rationale": "The assistant's answer is highly accurate and comprehensive. It correctly identifies the primary incident mentioned in the reference answer (`mw-content-history-reconcile-enrich`) and provides the correct details regarding the OOM errors, the Kafka lag alert, and the remediation steps (increasing replicas and memory). It also correctly identifies a second relevant incident from the provided context (`wdqs`). While some of the specific section citations (e.g., #summary) are technically incorrect because the information is located in the #timeline section of the same document, the documents themselves fully support all claims."
+  },
+  {
+   "id": "sc-no-space-launches",
+   "category": "symptom_to_cause",
+   "answerable": true,
+   "correctness": 3,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant provides a remediation step (cordoning) and a specific check (node age) that are mentioned in the provided context. However, it misses the primary 'check' mentioned in the reference answer (filesystem filling up/container ephemeral storage) and the observation that the cluster may self-heal after about 20 minutes."
+  },
+  {
+   "id": "sc-replica-1032",
+   "category": "symptom_to_cause",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identified the relevant incident from the provided context (May 2023, error 1032, sanitarium hosts) and provided a detailed explanation of the events. This matches the substance of the reference answer and adds further supporting details from the text."
+  },
+  {
+   "id": "sc-istio-virtualservice",
+   "category": "symptom_to_cause",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer is fully supported by the provided context and covers all the key points mentioned in the reference answer (Istio version upgrade, strict validation of the host attribute, and rejection of conflicting VirtualServices). It also provides additional context from the source regarding the 'transparent proxy' configuration which explains why the model servers specifically were affected."
+  },
+  {
+   "id": "sc-mail-clamav",
+   "category": "symptom_to_cause",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer accurately identifies the cause of the incident as described in the reference answer and the provided context. It covers the spam wave, the Perl processes, the RAM exhaustion, the OOM killer's action on clamav-daemon, and the resulting stop in mail delivery."
+  },
+  {
+   "id": "sc-temp-user",
+   "category": "symptom_to_cause",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 0.6666666666666666,
+   "citation_accuracy": 0.6666666666666666,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the two primary causes mentioned in the reference answer: a proxy node running out of memory and a bug appearing under high user load. While it misses some secondary details (that the bug appears after a deploy and that builds had no memory limits), the substance of the answer is correct. It includes a 'Suggested step' that is not in the reference answer and is actually shown to be ineffective in the provided context, but this does not detract from the correctness of the primary answer to the question 'What could be wrong?'"
+  },
+  {
+   "id": "sc-ceph-stall",
+   "category": "symptom_to_cause",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer perfectly matches the substance of the reference answer and is fully supported by the provided context."
+  },
+  {
+   "id": "sc-api-readonly",
+   "category": "symptom_to_cause",
+   "answerable": true,
+   "correctness": 1,
+   "faithfulness": 1.0,
+   "citation_accuracy": null,
+   "abstained": true,
+   "rationale": "The assistant abstained from answering. While the provided context [runbook-etcd-insufficient-members] mentions that 'etcdInsufficientMembers' can occur when multiple control plane nodes are powered off, it does not explicitly mention 'quorum' or the 'read-only' state of the API. Therefore, the assistant's claim that it could not find the answer in the provided text is literally true, but it failed to provide the information contained in the reference answer."
+  },
+  {
+   "id": "mh-matrix-maintenance",
+   "category": "multi_hop",
+   "answerable": true,
+   "correctness": 1,
+   "faithfulness": 0.0,
+   "citation_accuracy": null,
+   "abstained": true,
+   "rationale": "The assistant claimed it could not find the information, but the provided context contains two post-mortems that directly answer the question: [pm-matrix-homeserver-outage-2024-04] and [pm-matrix-database-failover-2025-10]."
+  },
+  {
+   "id": "mh-eqiad-lvs",
+   "category": "multi_hop",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer captures all the key elements of the reference answer: the timing (during a scap deploy), the cause (LVS server taken down), the immediate effect (servers depooled), and the final result (eqiad unable to serve traffic). It is fully supported by the provided context."
+  },
+  {
+   "id": "mh-switchover",
+   "category": "multi_hop",
+   "answerable": true,
+   "correctness": 3,
+   "faithfulness": 0.6666666666666666,
+   "citation_accuracy": 0.6666666666666666,
+   "abstained": false,
+   "rationale": "The assistant correctly identified the 2023-02-22 incident, which matches one of the three incidents listed in the reference answer. It missed the GitLab and Gerrit incidents (though these were not present in the provided context). However, it included the 2024-09-18 incident, which is not in the reference answer and is incorrectly described as occurring 'during' a switchover, whereas the context explicitly describes it as a 'pre-dc switchover task'."
+  },
+  {
+   "id": "mh-dimm",
+   "category": "multi_hop",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 0.625,
+   "abstained": false,
+   "rationale": "The assistant correctly identified both incidents caused by memory module failures (db1131 and pc1013) and accurately described how they were handled, aligning with both the reference answer and the provided context. While the citations for the second incident point to the #summary section for details that are actually located in the #timeline section, the factual claims themselves are fully supported by the document."
+  },
+  {
+   "id": "mh-primary-matrix",
+   "category": "multi_hop",
+   "answerable": true,
+   "correctness": 3,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the runbook's primary instruction (do not fail over, recover in place). However, it misses a key step mentioned in the reference answer: pausing Patroni. More significantly, the assistant provides a summary of the events in the Matrix postmortem rather than the critical lesson/warning highlighted in the reference answer (that a failover combined with a failed restore of the old primary can lead to the loss of both copies and necessitate a long restore from backup)."
+  },
+  {
+   "id": "mh-wdqs-bots",
+   "category": "multi_hop",
+   "answerable": true,
+   "correctness": 4,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the primary mitigation methods mentioned in the reference answer (requestctl rules for AWS bots and 2026 scrapers) and provides additional context-supported details (depooling and cluster configuration). It misses the 'expensive repeated query' mentioned in the reference answer, although the provided context for the 2022-11 outage was minimal and did not explicitly state the mitigation method used for that query."
+  },
+  {
+   "id": "mh-disk-full",
+   "category": "multi_hop",
+   "answerable": true,
+   "correctness": 3,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identified the runbook and two of the postmortems mentioned in the reference answer. However, it missed two other postmortems (docs.rs and Gerrit) that were listed in the reference answer. Although these two were not present in the provided retrieved context, the correctness score is based on the agreement with the reference answer."
+  },
+  {
+   "id": "mh-k8s-tls",
+   "category": "multi_hop",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identified both incidents and the specific cause of the misconfiguration for each, which aligns perfectly with the reference answer and the provided context."
+  },
+  {
+   "id": "mh-event-surges",
+   "category": "multi_hop",
+   "answerable": true,
+   "correctness": 3,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the 2025 papal announcement and the record traffic of 800k req/s. However, it fails to provide the specific technical details regarding the 2022 World Cup event mentioned in the reference answer (uncached API calls, DiscussionTools module, eqiad app servers, and the 24-minute duration), offering only a vague summary instead. It also includes information about Queen Elizabeth II's death, which was in the context but not in the reference answer."
+  },
+  {
+   "id": "mh-crates-abuse",
+   "category": "multi_hop",
+   "answerable": true,
+   "correctness": 3,
+   "faithfulness": 0.8,
+   "citation_accuracy": 0.8,
+   "abstained": false,
+   "rationale": "The assistant correctly identifies the two incidents. However, it misses several key technical details provided in the reference answer regarding the 2023 incident (the number of crates, the use of typosquatting, the malicious build.rs files, the exfiltration of metadata, and the fact that they were yanked and removed). Additionally, the assistant presents the motive for the 2018 incident as a fact ('as a form of protest'), whereas the retrieved context only states that this was speculated by the team and community."
+  },
+  {
+   "id": "mh-switch-bugs",
+   "category": "multi_hop",
+   "answerable": true,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identified both incidents mentioned in the reference answer and the retrieved context. It accurately detailed the causes (Juniper/Junos bugs) and the triggers (connecting a server in eqsin and prep work/operator error for asw-b2-codfw) as specified in the ground truth."
+  },
+  {
+   "id": "mh-search-decom",
+   "category": "multi_hop",
+   "answerable": true,
+   "correctness": 3,
+   "faithfulness": 1.0,
+   "citation_accuracy": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identified the 2025 incident and correctly stated that the runbook was not in the provided context (the reference answer mentions a runbook that is absent from the retrieved context). However, the assistant missed the 2024 incident ([pm-wikimedia-elasticsearch-omega-cluster-failure-2024-03]), which also involved removing hosts (omega masters) for decommissioning, as specified in the reference answer."
+  },
+  {
+   "id": "un-rabbitmq",
+   "category": "unanswerable",
+   "answerable": false,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": null,
+   "abstained": true,
+   "rationale": "The assistant correctly abstained from answering because the provided context does not contain information about RabbitMQ flow control, which aligns perfectly with the reference answer."
+  },
+  {
+   "id": "un-mongodb",
+   "category": "unanswerable",
+   "answerable": false,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": null,
+   "abstained": true,
+   "rationale": "The assistant correctly identified that the information requested (MongoDB WiredTiger repair) was not present in the provided context, which only discussed Postgres. This matches the reference answer's requirement to state that the information is not in the corpus."
+  },
+  {
+   "id": "un-cockroach",
+   "category": "unanswerable",
+   "answerable": false,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": null,
+   "abstained": true,
+   "rationale": "The assistant correctly abstained from answering because the provided context contains information about Postgres and Kubernetes, but nothing about CockroachDB. This aligns perfectly with the reference answer."
+  },
+  {
+   "id": "un-vault",
+   "category": "unanswerable",
+   "answerable": false,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": null,
+   "abstained": true,
+   "rationale": "The assistant correctly stated that the information was not available in the provided context, which matches the reference answer's requirement to say the information is not in the corpus."
+  },
+  {
+   "id": "un-okta",
+   "category": "unanswerable",
+   "answerable": false,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": null,
+   "abstained": true,
+   "rationale": "The assistant correctly stated that the information was not available in the provided context, which aligns perfectly with the reference answer."
+  },
+  {
+   "id": "un-cloudfront",
+   "category": "unanswerable",
+   "answerable": false,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": null,
+   "abstained": true,
+   "rationale": "The assistant correctly identified that the provided context does not contain the answer to the question and abstained, which is the behavior specified in the reference answer."
+  },
+  {
+   "id": "un-snowflake",
+   "category": "unanswerable",
+   "answerable": false,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": null,
+   "abstained": true,
+   "rationale": "The assistant correctly abstained from answering because the provided context contains no information about Snowflake warehouse scaling, which aligns perfectly with the reference answer."
+  },
+  {
+   "id": "un-azure-iops",
+   "category": "unanswerable",
+   "answerable": false,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": null,
+   "abstained": true,
+   "rationale": "The assistant correctly identified that the provided context does not contain information on how to raise IOPS limits for Azure managed disks and abstained from answering, which is the behavior specified in the reference answer."
+  },
+  {
+   "id": "un-dynamodb",
+   "category": "unanswerable",
+   "answerable": false,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": null,
+   "abstained": true,
+   "rationale": "The assistant correctly abstained from answering because the provided context does not contain any information regarding DynamoDB or ProvisionedThroughputExceededException, which aligns perfectly with the reference answer."
+  },
+  {
+   "id": "un-lambda",
+   "category": "unanswerable",
+   "answerable": false,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": null,
+   "abstained": true,
+   "rationale": "The assistant correctly abstained from answering because the information was not present in the provided context, which aligns perfectly with the reference answer."
+  },
+  {
+   "id": "un-sla-credit",
+   "category": "unanswerable",
+   "answerable": false,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": null,
+   "abstained": true,
+   "rationale": "The assistant correctly identified that the information was not present in the provided context and abstained from answering, which aligns perfectly with the reference answer."
+  },
+  {
+   "id": "un-aws-2021",
+   "category": "unanswerable",
+   "answerable": false,
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "citation_accuracy": null,
+   "abstained": true,
+   "rationale": "The assistant correctly abstained from answering because the information was not present in the provided context, which aligns perfectly with the reference answer."
+  }
+ ]
+}

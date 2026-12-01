@@ -1,0 +1,32 @@
+# Gateway for `bench triage-sift`: the Triage planner on Gemini (as in the default table) and
+# the `sift` route on the local llama.cpp server only. No frontier fallback for Sift on purpose:
+# when Sift fails, Triage reads the raw alert. No cache, so every run calls the models.
+backends:
+- name: gemini-flash-lite
+  kind: gemini
+  model_id: gemini-3.1-flash-lite
+  price: {input: 0.25, output: 1.5}
+  rpm: 120
+  timeout_s: 60
+- name: gemini-flash
+  kind: gemini
+  model_id: gemini-3.5-flash
+  price: {input: 1.5, output: 9.0}
+  rpm: 120
+  timeout_s: 60
+- name: sift-local
+  kind: openai-compat
+  model_id: sift
+  base_url: http://localhost:8091/v1
+  price: {input: 0, output: 0}
+  timeout_s: 30
+routes:
+  cheap: [gemini-flash-lite]
+  frontier: [gemini-flash, gemini-flash-lite]
+  triage-planner: [gemini-flash, gemini-flash-lite]
+  sift: [sift-local]
+cache:
+  enabled: false
+limits:
+  tokens_per_minute: 300000
+  burst_tokens: 100000
