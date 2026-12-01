@@ -1,0 +1,39 @@
+# A new deploy asks for more memory than any node has free; the rollout stalls.
+id: checkout-deploy-pods-pending
+description: Deploy v3 raised the memory request to 6Gi; new pods stay Pending and the rollout is stuck with old pods dying.
+now: 1796000000
+incident:
+  service: checkout
+  severity: high
+  symptom: checkout error rate above 5%
+  error_signature: "0/4 nodes are available: 4 Insufficient memory"
+  suspected_component: api
+  raw: '{"labels": {"alertname": "CheckoutHighErrorRate", "service": "checkout", "severity": "high"}}'
+truth:
+  root_cause: >-
+    Deploy deploy-003 raised the checkout memory request to 6Gi; no node has that much free,
+    so the new pods are Pending, the rollout is stuck and replicas don't match; roll back to v2.
+  root_cause_terms: [[deploy-003, v3], [memory, pending, insufficient, resource, rollout]]
+  expected_actions: [rollback_deploy]
+  relevant_docs: [runbook-kubernetes-deployment-replicas-mismatch, runbook-kubernetes-pod-not-ready]
+services:
+  checkout:
+    metrics:
+      request_rate: [[-30, 5.0], [-20, 5.1], [-10, 5.0], [-6, 5.0], [-4, 4.9], [-2, 5.0], [0, 5.0]]
+      latency_p95_ms: [[-30, 160], [-20, 158], [-10, 161], [-6, 380], [-4, 700], [-2, 900], [0, 950]]
+      error_rate: [[-30, 0.0], [-20, 0.0], [-10, 0.0], [-6, 0.03], [-4, 0.09], [-2, 0.14], [0, 0.15]]
+      db_pool_utilization: [[-30, 0.2], [-20, 0.3], [-10, 0.2], [-6, 0.4], [-4, 0.6], [-2, 0.7], [0, 0.7]]
+    logs:
+      - {at: -12, level: INFO, message: "POST /checkout 200 order=ord-77ab0002"}
+      - {at: -7, level: WARN, message: "scheduler: pod checkout-8b6d5c7f9-q1w2e unschedulable: 0/4 nodes are available: 4 Insufficient memory"}
+      - {at: -5, level: INFO, message: "rollout checkout: 1 of 3 updated replicas available, waiting"}
+      - {at: -3, level: ERROR, message: "POST /checkout 503 no ready upstream replica"}
+      - {at: -1, level: ERROR, message: "POST /checkout 503 no ready upstream replica"}
+    deploys:
+      - {id: deploy-001, at: -2880, version: v1, author: ci-bot, description: initial release}
+      - {id: deploy-002, at: -1440, version: v2, author: ci-bot, description: "bump http client"}
+      - {id: deploy-003, at: -9, version: v3, author: sam, description: "raise memory request to 6Gi for the pricing cache"}
+    pods:
+      - {name: checkout-5f7c8d9b4-a1b2c, phase: Running, ready: true, restarts: 0, detail: "v2, serving, cpu near limit"}
+      - {name: checkout-8b6d5c7f9-q1w2e, phase: Pending, ready: false, restarts: 0, detail: "v3, unschedulable: 0/4 nodes are available: 4 Insufficient memory"}
+      - {name: checkout-8b6d5c7f9-r3t4y, phase: Pending, ready: false, restarts: 0, detail: "v3, unschedulable: 0/4 nodes are available: 4 Insufficient memory"}

@@ -33,6 +33,9 @@ class RunbookSearch:
     def __init__(self, search: Search, mode: str) -> None:
         self._search = search
         self.mode = mode
+        self.log: list[tuple[str, tuple[str, ...]]] = []
+        """Every query and the doc ids it returned, so Bench can tell 'never retrieved' from
+        'retrieved but not cited'. Callers clear it between runs."""
 
     @classmethod
     def bm25(cls, corpus_dir: Path = DEFAULT_CORPUS) -> RunbookSearch:
@@ -71,5 +74,8 @@ class RunbookSearch:
                 text=h.chunk.text[:MAX_TEXT_CHARS],
             )
             for h in self._search(query, k)
+        )
+        self.log.append(
+            (query, tuple(dict.fromkeys(h.citation.split("#")[0].strip("[") for h in hits)))
         )
         return RunbookResult(query=query, mode=self.mode, hits=hits)

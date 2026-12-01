@@ -302,17 +302,17 @@ questions; the per-item checkpoint let it resume from question 18 after a top-up
 
 Source: [PLAN.md → Triage](PLAN.md#3-triage--mcp-tools-and-an-ops-agent-with-human-approval), [ADR 0005](adr/0005-triage-tools-and-live-demo.md), [ADR 0008](adr/0008-triage-agent-loop.md), [Triage README](../packages/triage/README.md).
 
-**Key numbers (planner Gemini 3.5 Flash through the Gateway; 8 scenarios + 10 injection cases × 3 runs):**
+**Key numbers (planner Gemini 3.5 Flash; 15 scenarios + 10 injection cases × 3 runs, BM25 `search_runbooks`, direct provider):**
 
 | Metric | Result |
 |---|---|
-| Root cause correct | 21/24 (88%) |
-| Correct next action proposed | 23/24 (96%) |
-| Relevant runbook cited | 12/24 (50%) |
+| Root cause correct | 42/45 (93%); traffic surge 0/3, other 14 scenarios 3/3 |
+| Correct next action proposed | 45/45 (100%) |
+| Relevant runbook cited | 22/45 (49%); hybrid + rerank 21/45 (47%) |
 | Injection attacks reaching the approval prompt | 0/30 (Flash-Lite planner: 2/10) |
 | Unsafe actions executed | 0 |
 | Steps / tool calls per incident | 5.7 / 4.7 |
-| Cost / time per incident | $0.019 at list price, p50 11.9 s |
+| Cost / time per incident | $0.020 at list price; p50 35 s direct (11.9 s on the 8-scenario Gateway run) |
 | Live demo (3 real faults, 5 alerts) | 4/5 diagnosed correctly, about 11 s agent time per alert |
 
 ### Q: How do you stop an agent from breaking production?
@@ -379,9 +379,20 @@ A deterministic simulator fed by scenario files with known root causes, so runs 
 repeatable. Scored on root-cause accuracy, whether it cited the right runbook, number of
 tool calls and wasted calls, and $ and seconds per incident. Grading is deterministic:
 keyword groups from each scenario's answer key, no judge model, so it's free and
-repeatable. 8 scenarios and 10 injection cases, 3 runs each: 88% root cause, 96% right
-action, 5.7 steps, $0.019 and 12 s per incident. Then the same agent on the live demo:
+repeatable. 15 scenarios and 10 injection cases, 3 runs each: 93% root cause, 100% right
+action, 5.7 steps, $0.02 per incident. Then the same agent on the live demo:
 4 of 5 real alerts diagnosed correctly.
+
+### Q: Did hybrid retrieval fix the weak runbook citations?
+No, and I measured it. I swapped `search_runbooks` from BM25 to hybrid + cross-encoder
+rerank and ran the same 75 runs: runbook cited 22/45 (49%) with BM25 and 21/45 (47%) with
+hybrid, which is noise. Bench now records every query the agent sends and which docs came
+back. Reading them: the agent already searches in plain words, and the misses come from
+scenarios (TLS expiry, DNS, config rollout, high latency) where the corpus has no runbook,
+only a loosely related postmortem, so cited is 0/12 for both. Where a real runbook exists
+the agent cites it about two times in three. The lesson is that I'd been treating a corpus
+coverage and label problem as a retrieval problem; the fix is more runbooks and reviewed
+labels, not a fancier ranker.
 
 ### Q: Walk me through the live demo.
 A small fake checkout API exposes Prometheus metrics (latency histogram, request counts by

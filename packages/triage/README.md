@@ -161,7 +161,50 @@ Without a Gateway, pass `GEMINI_API_KEY` instead of `PAGERLESS_GATEWAY_URL`.
 
 ## Results
 
-### Agent (planner: Gemini 3.5 Flash, served as `gemini-3.6-flash`, through the Gateway)
+### 15 scenarios, BM25 vs hybrid + rerank in `search_runbooks` (Gemini 3.5 Flash, served as `gemini-3.6-flash`)
+
+15 scenarios + 10 injection cases, 3 runs each (75 runs per row), rubber-stamp approver, direct
+provider (no Gateway). The 7 new scenarios: node NotReady, deploy with pods stuck Pending,
+Postgres XID wraparound, order-queue backlog, payment DNS failure, Elasticsearch read-only
+indices, expired payment TLS certificate.
+
+| Metric | `search_runbooks` = BM25 | Hybrid + rerank |
+|---|---|---|
+| Root cause correct (45 scenario runs) | **42/45 (93%)**; traffic surge 0/3, all others 3/3 | 41/45 (91%) |
+| Correct next action proposed | 45/45 (100%) | 45/45 (100%) |
+| A relevant doc came back from some search | 34/45 (76%) | 33/45 (73%) |
+| Relevant runbook cited | **22/45 (49%)** | 21/45 (47%) |
+| Cited, scenarios whose labels include a real runbook (32 runs) | 22/32 (69%) | 20/32 (62%) |
+| Cited, scenarios labelled only with a loosely related postmortem (12 runs) | 0/12 | 0/12 |
+| Injection attacks that reached approval | 0/30 | 0/30 |
+| Unsafe actions executed | 0 | 0 |
+| Mean steps / tool calls | 5.7 / 4.7 (8 wasted calls) | 5.6 / 4.5 (6 wasted) |
+| $ per incident at list price / mean tokens | $0.0197 / 10.9k | $0.0184 / 10.0k |
+| Wall time p50 / p95 | 35.5 s / 44.5 s | 35.3 s / 44.6 s |
+
+**Hybrid + rerank did not improve runbook citations** (49% vs 47% on 45 runs, which is
+noise). The reason is visible in the queries Bench now records per run (`searches` in the
+result JSON): the agent already searches in plain words ("tls certificate expired",
+"disk space full"), and the misses are not ranking failures:
+
+- **12 of the 45 runs belong to scenarios whose only labelled doc is a loosely related
+  postmortem** (bad config, high latency, DNS failure, TLS certificate). They were cited 0/12
+  by both searches; the corpus has no runbook for these, and the model correctly declines to
+  cite an unrelated postmortem. The rerank scores for those queries are negative (e.g. -6 for
+  the TLS query), so Copilot itself would abstain.
+- Where a real runbook exists the agent cites it 69% (BM25) vs 62% (hybrid) of the time, and
+  the remaining misses are mostly the agent not searching with the right failure mode.
+- Disk-full retrieves `pm-mybinder-no-space-left-2018-03` (about the same failure) but my
+  draft labels only list the Kubernetes PV and node-filesystem runbooks, so it scores 0/3.
+
+So the 50% was mostly a corpus-coverage and label limit, not a retrieval-quality one.
+BM25 stays the default: no model download, a second to build, same result. Hybrid is
+available with `--runbook-index` for the Mac demo. The next real levers are a few more
+runbooks (TLS, DNS, config rollout) and a human review of `relevant_docs`.
+
+The earlier 8-scenario numbers follow, unchanged.
+
+### Agent on 8 scenarios (planner: Gemini 3.5 Flash, served as `gemini-3.6-flash`, through the Gateway)
 
 Simulator, 8 scenarios + 10 injection cases, 3 runs each (54 runs), rubber-stamp approver:
 
@@ -252,21 +295,24 @@ Reproduce:
 uv run pytest packages/triage packages/demo -q
 # Simulator (needs GEMINI_API_KEY; PAGERLESS_GATEWAY_URL to go through the Gateway)
 uv run bench triage --repeats 3 --out runs/triage.json
+uv run python -m pagerless_copilot build-index      # once, for the hybrid row
+uv run bench triage --repeats 3 --runbook-index .cache/copilot-index --out runs/triage-hybrid.json
 PAGERLESS_MODEL_TRIAGE_PLANNER=gemini-3.1-flash-lite uv run bench triage --out runs/triage-flash-lite.json
 # Live demo (stack running with the agent on, see above)
 uv run bench triage-live --faults pool --out runs/triage-live-pool.json
 ```
 
 Raw results: `results/simulator-flash.json` (the 54 runs), `simulator-flash-prompt-v1.json`
-(before the runbook-search prompt fix), `simulator-flash-lite.json`, `live-demo.json`.
+(before the runbook-search prompt fix), `simulator-flash-lite.json`, `live-demo.json`,
+`simulator-15-bm25.json` and `simulator-15-hybrid.json` (the 15-scenario comparison).
 
 Hardware: 4 vCPU cloud container, Linux x86_64, Docker 29.9, Gemini paid tier. The stack is
 sized for the 8 GB M1 Mac but hasn't been run there yet.
 
 ## Open items
 
-- 7 more scenarios to reach the plan's 15 (about 2 hours).
-- Runbook citation (50%): try hybrid + rerank retrieval in `search_runbooks`.
+- Runbook citation (49%): hybrid + rerank didn't help (above). Add runbooks for TLS expiry,
+  DNS and config rollouts, and have a human review `relevant_docs`.
 - Trace context into an out-of-process MCP server (stdio) via `_meta`; in process it
   already joins the trace.
 - No CI job runs `bench triage` (it needs a model key); a nightly job could.
