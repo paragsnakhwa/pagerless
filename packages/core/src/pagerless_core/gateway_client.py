@@ -31,6 +31,9 @@ def gateway_url() -> str | None:
 
 
 class GatewayModelClient:
+    metered_upstream = True
+    """The Gateway's own span counts each call; ``TracedModelClient`` reads this flag."""
+
     def __init__(
         self,
         base_url: str | None = None,
@@ -43,6 +46,10 @@ class GatewayModelClient:
             raise RuntimeError("set PAGERLESS_GATEWAY_URL to use GatewayModelClient")
         self._http = http or httpx.Client(base_url=url, timeout=httpx.Timeout(120.0, connect=5.0))
         self._client_id = client_id or os.environ.get("PAGERLESS_CLIENT_ID", "pagerless")
+
+    def route(self, logical: str) -> str:
+        """The Gateway owns the route table, so the logical name is all this side knows."""
+        return logical
 
     def complete(
         self,

@@ -92,3 +92,13 @@ def test_missing_credentials_names_the_key(monkeypatch: pytest.MonkeyPatch) -> N
     assert missing_credentials(client, ["copilot-answer", "judge"]) == [
         "judge -> claude-opus-5-5 needs ANTHROPIC_API_KEY"
     ]
+
+
+def test_gateway_url_selects_the_gateway_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pagerless_core.gateway_client import GatewayModelClient
+
+    monkeypatch.setenv("PAGERLESS_GATEWAY_URL", "http://localhost:8090")
+    client = default_client()  # no provider key needed
+    assert isinstance(client, GatewayModelClient)
+    assert client.route("copilot-answer") == "copilot-answer"
+    assert missing_credentials(client, ["copilot-answer", "judge"]) == []

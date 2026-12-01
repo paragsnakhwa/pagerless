@@ -55,10 +55,12 @@ and it makes fallback between providers a real need rather than a demo.
   is a design change, not a swap. Estimated 4 to 6 hours. This was deferred on purpose; the
   CLAUDE.md stack line says Redis, so this deviation is flagged for review.
 - `gateway.request` and the client-side `chat <model>` span both carry token counts, so the
-  span-derived metrics from ADR 0006 count a call twice when client and Gateway export to the
-  same collector. Fix before the Gateway is wired into Copilot (mark one side as non-counting).
+  span-derived metrics from ADR 0006 would count a call twice. Fixed: `TracedModelClient` marks
+  its span `pagerless.metered_upstream` when the inner client is the Gateway client, and
+  `StageMetricsProcessor` skips tokens, cost and call count for marked spans. The Gateway's
+  span is the one counted (it knows the real backend and cache result). If the Gateway
+  exports no telemetry, those calls do not appear in the dashboards.
 - Cache false hits are possible by design. The hazard to watch is a long retrieved context
   shared by two different questions inside one prompt.
-- The Gateway is not yet the default path: `default_client()` from PR #11 still builds an
-  in-process `RoutedModelClient`. Switching it to `GatewayModelClient` when
-  `PAGERLESS_GATEWAY_URL` is set is a follow-up once that PR merges.
+- Setting `PAGERLESS_GATEWAY_URL` makes `default_client()` (Bench) and `copilot ask` use
+  `GatewayModelClient`; without it they call the providers directly as before.
