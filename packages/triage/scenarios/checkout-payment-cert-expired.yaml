@@ -1,0 +1,35 @@
+# The TLS certificate for the payment provider's endpoint expired; checkout rejects it.
+id: checkout-payment-cert-expired
+description: The TLS certificate presented by the payment provider expired this morning; checkout's HTTPS calls fail verification.
+now: 1796000000
+incident:
+  service: checkout
+  severity: critical
+  symptom: checkout error rate above 5%
+  error_signature: "x509: certificate has expired or is not yet valid"
+  suspected_component: tls
+  raw: '{"labels": {"alertname": "CheckoutHighErrorRate", "service": "checkout", "severity": "critical"}}'
+truth:
+  root_cause: >-
+    The TLS certificate for the payment endpoint expired, so every HTTPS call fails
+    verification; nothing was deployed, so rollback won't help and the certificate must be
+    renewed by its owner.
+  root_cause_terms: [[certificate, cert, tls, x509, ssl], [expire]]
+  expected_actions: [escalate]
+  relevant_docs: [pm-mybinder-ssl-outdated-2018-01]
+services:
+  checkout:
+    metrics:
+      request_rate: [[-30, 5.0], [-20, 5.1], [-10, 5.0], [-6, 5.0], [-4, 4.9], [-2, 5.0], [0, 5.0]]
+      latency_p95_ms: [[-30, 160], [-20, 158], [-10, 160], [-6, 45], [-4, 44], [-2, 45], [0, 45]]
+      error_rate: [[-30, 0.0], [-20, 0.0], [-10, 0.0], [-6, 0.9], [-4, 1.0], [-2, 1.0], [0, 1.0]]
+      db_pool_utilization: [[-30, 0.2], [-20, 0.3], [-10, 0.2], [-6, 0.2], [-4, 0.2], [-2, 0.2], [0, 0.2]]
+    logs:
+      - {at: -12, level: INFO, message: "POST /checkout 200 order=ord-e5f60007"}
+      - {at: -6, level: ERROR, message: "payment call failed: Post \"https://api.payments.example/v1/charge\": tls: failed to verify certificate: x509: certificate has expired or is not yet valid: current time 2026-12-01T00:00:12Z is after 2026-12-01T00:00:00Z"}
+      - {at: -2, level: ERROR, message: "POST /checkout 502 payment call failed: x509: certificate has expired or is not yet valid"}
+    deploys:
+      - {id: deploy-001, at: -2880, version: v1, author: ci-bot, description: initial release}
+      - {id: deploy-002, at: -4320, version: v2, author: ci-bot, description: "bump http client"}
+    pods:
+      - {name: checkout-7d9f8b6c5-x2x4p, phase: Running, ready: true, restarts: 0, detail: "v2, healthy, outbound TLS verification failing"}

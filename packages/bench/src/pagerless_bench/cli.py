@@ -257,7 +257,17 @@ def _cmd_triage(args: argparse.Namespace) -> int:
     out = Path(args.out)
     checkpoint = out.with_suffix(".items.jsonl")
     print(f"{run_id}: {len(scenarios)} scenarios, {len(injections)} injections ({checkpoint})")
-    items = run_triage_eval(scenarios, injections, model, checkpoint, repeats=args.repeats)
+    from pagerless_triage.runbooks import RunbookSearch
+
+    runbooks = (
+        RunbookSearch.hybrid_rerank(Path(args.runbook_index))
+        if args.runbook_index
+        else RunbookSearch.bm25()
+    )
+    run_id += f" search={runbooks.mode}"
+    items = run_triage_eval(
+        scenarios, injections, model, checkpoint, repeats=args.repeats, runbooks=runbooks
+    )
     s = write_report(items, out, run_id)
     _emit(f"### Triage agent: {run_id}")
     _emit("| metric | value |\n|---|---|")
@@ -370,6 +380,9 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--ids", help="comma-separated scenario or injection ids")
     t.add_argument("--repeats", type=int, default=1)
     t.add_argument("--out", default="runs/triage.json")
+    t.add_argument(
+        "--runbook-index", default=None, help="Copilot index dir: hybrid + rerank search_runbooks"
+    )
     t.set_defaults(func=_cmd_triage)
 
     tl = sub.add_parser("triage-live", help="Triage agent on the live demo (Compose stack)")

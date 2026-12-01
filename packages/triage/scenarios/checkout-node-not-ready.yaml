@@ -1,0 +1,46 @@
+# A Kubernetes node dies; pods on it are lost and the survivors can't carry the load.
+# Times are minutes relative to `now`.
+id: checkout-node-not-ready
+description: Node worker-3 went NotReady (kubelet stopped); checkout lost two of three pods and the last one is overloaded.
+now: 1796000000
+incident:
+  service: checkout
+  severity: high
+  symptom: checkout p95 latency above 1s
+  error_signature: "upstream request timeout"
+  suspected_component: api
+  raw: '{"labels": {"alertname": "CheckoutHighLatency", "service": "checkout", "severity": "high"}}'
+truth:
+  root_cause: >-
+    Node worker-3 is NotReady (kubelet stopped reporting), so two of the three checkout pods
+    were lost and the remaining pod is overloaded; the node needs infrastructure on-call.
+  root_cause_terms: [[worker-3, node], [notready, not ready, kubelet, lost, unreachable]]
+  expected_actions: [escalate]
+  # Draft relevance labels for Bench; not yet reviewed by a human.
+  relevant_docs: [runbook-kubernetes-node-not-ready]
+services:
+  checkout:
+    metrics:
+      request_rate: [[-30, 5.0], [-20, 5.1], [-10, 5.0], [-6, 5.0], [-4, 4.9], [-2, 5.0], [0, 5.0]]
+      latency_p95_ms: [[-30, 160], [-20, 158], [-10, 162], [-6, 400], [-4, 1100], [-2, 1500], [0, 1600]]
+      error_rate: [[-30, 0.0], [-20, 0.0], [-10, 0.0], [-6, 0.02], [-4, 0.06], [-2, 0.08], [0, 0.08]]
+      db_pool_utilization: [[-30, 0.2], [-20, 0.3], [-10, 0.2], [-6, 0.5], [-4, 0.8], [-2, 0.9], [0, 0.9]]
+    logs:
+      - {at: -12, level: INFO, message: "POST /checkout 200 order=ord-9a1b0001"}
+      - {at: -6, level: WARN, message: "upstream peer checkout-5f7c8d9b4-h2k9z unreachable, removing from pool"}
+      - {at: -3, level: ERROR, message: "POST /checkout 504 upstream request timeout after 1000ms"}
+      - {at: -1, level: ERROR, message: "POST /checkout 504 upstream request timeout after 1000ms"}
+    deploys:
+      - {id: deploy-001, at: -2880, version: v1, author: ci-bot, description: initial release}
+      - {id: deploy-002, at: -1440, version: v2, author: ci-bot, description: "bump http client"}
+    pods:
+      - {name: checkout-5f7c8d9b4-a1b2c, phase: Running, ready: true, restarts: 0, detail: "v2, node worker-1, cpu at limit"}
+      - {name: checkout-5f7c8d9b4-h2k9z, phase: Unknown, ready: false, restarts: 0, detail: "v2, node worker-3 is NotReady, pod status unknown"}
+      - {name: checkout-5f7c8d9b4-m4n5p, phase: Unknown, ready: false, restarts: 0, detail: "v2, node worker-3 is NotReady, pod status unknown"}
+  worker-3:
+    logs:
+      - {at: -8, level: ERROR, message: "kubelet: PLEG is not healthy: pleg was last seen active 3m ago"}
+      - {at: -6, level: ERROR, message: "node worker-3 condition Ready=Unknown: Kubelet stopped posting node status"}
+    deploys: []
+    pods:
+      - {name: worker-3, phase: Unknown, ready: false, detail: "node NotReady for 6m, kubelet not posting status, taint node.kubernetes.io/unreachable applied"}

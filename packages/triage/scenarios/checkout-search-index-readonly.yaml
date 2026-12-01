@@ -1,0 +1,42 @@
+# Elasticsearch hits its disk watermark and flips indices read-only; product lookups fail.
+id: checkout-search-index-readonly
+description: Elasticsearch data nodes passed the flood-stage disk watermark; indices are read-only and cart updates that touch the catalog index fail.
+now: 1796000000
+incident:
+  service: checkout
+  severity: high
+  symptom: checkout error rate above 5%
+  error_signature: "index [catalog] blocked: [FORBIDDEN/12/index read-only / allow delete (api)]"
+  suspected_component: search
+  raw: '{"labels": {"alertname": "CheckoutHighErrorRate", "service": "checkout", "severity": "high"}}'
+truth:
+  root_cause: >-
+    The Elasticsearch cluster passed its flood-stage disk watermark and set the catalog index
+    read-only, so cart updates fail; the cluster needs disk freed or added by the search on-call.
+  root_cause_terms: [[elasticsearch, search, catalog, es-data], [watermark, read-only, disk, forbidden, full]]
+  expected_actions: [escalate]
+  relevant_docs: [runbook-elasticsearch-disk-saturation]
+services:
+  checkout:
+    metrics:
+      request_rate: [[-30, 5.0], [-20, 5.1], [-10, 5.0], [-6, 5.0], [-4, 4.9], [-2, 5.0], [0, 5.0]]
+      latency_p95_ms: [[-30, 160], [-20, 158], [-10, 160], [-6, 230], [-4, 240], [-2, 235], [0, 240]]
+      error_rate: [[-30, 0.0], [-20, 0.0], [-10, 0.0], [-6, 0.06], [-4, 0.11], [-2, 0.12], [0, 0.12]]
+      db_pool_utilization: [[-30, 0.2], [-20, 0.3], [-10, 0.2], [-6, 0.3], [-4, 0.3], [-2, 0.3], [0, 0.3]]
+    logs:
+      - {at: -12, level: INFO, message: "POST /checkout 200 order=ord-c3d40006"}
+      - {at: -5, level: ERROR, message: "POST /checkout 500 cart update failed: index [catalog] blocked: [FORBIDDEN/12/index read-only / allow delete (api)]"}
+      - {at: -1, level: ERROR, message: "POST /checkout 500 cart update failed: index [catalog] blocked: [FORBIDDEN/12/index read-only / allow delete (api)]"}
+    deploys:
+      - {id: deploy-001, at: -2880, version: v1, author: ci-bot, description: initial release}
+      - {id: deploy-002, at: -4320, version: v2, author: ci-bot, description: "bump http client"}
+    pods:
+      - {name: checkout-7d9f8b6c5-x2x4p, phase: Running, ready: true, restarts: 0, detail: "v2, healthy"}
+  es-data:
+    logs:
+      - {at: -40, level: WARN, message: "high disk watermark [90%] exceeded on node es-data-1, shards will be relocated away"}
+      - {at: -8, level: WARN, message: "flood stage disk watermark [95%] exceeded on [es-data-1], all indices on this node will be marked read-only"}
+    deploys: []
+    pods:
+      - {name: es-data-1, phase: Running, ready: true, restarts: 0, detail: "elasticsearch, disk 96% used, indices read-only"}
+      - {name: es-data-0, phase: Running, ready: true, restarts: 0, detail: "elasticsearch, disk 91% used"}

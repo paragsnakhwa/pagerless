@@ -1,0 +1,36 @@
+# The background worker that confirms orders is saturated; the queue grows without bound.
+id: checkout-order-queue-backlog
+description: Order-confirmation queue depth keeps growing because the worker pool is saturated after a traffic increase; checkout itself still returns 200.
+now: 1796000000
+incident:
+  service: checkout
+  severity: high
+  symptom: order confirmations delayed over 15 minutes
+  error_signature: "queue order-confirmations depth 48210, oldest job 22m"
+  suspected_component: worker
+  raw: '{"labels": {"alertname": "CheckoutQueueBacklog", "service": "checkout", "severity": "high"}}'
+truth:
+  root_cause: >-
+    The order-confirmation workers are saturated (all threads busy, CPU at limit) after a
+    jump in orders, so jobs are enqueued faster than they are processed; scale up the workers.
+  root_cause_terms: [[worker, queue, backlog, confirmation], [saturat, busy, throughput, enqueue, capacity, scale]]
+  expected_actions: [scale_up]
+  relevant_docs: [runbook-sidekiq-runaway-backlog]
+services:
+  checkout:
+    metrics:
+      request_rate: [[-30, 5.0], [-20, 6.0], [-10, 8.5], [-6, 9.0], [-4, 9.2], [-2, 9.1], [0, 9.0]]
+      latency_p95_ms: [[-30, 160], [-20, 158], [-10, 170], [-6, 175], [-4, 172], [-2, 174], [0, 175]]
+      error_rate: [[-30, 0.0], [-20, 0.0], [-10, 0.0], [-6, 0.0], [-4, 0.0], [-2, 0.0], [0, 0.0]]
+      db_pool_utilization: [[-30, 0.2], [-20, 0.3], [-10, 0.4], [-6, 0.4], [-4, 0.4], [-2, 0.4], [0, 0.4]]
+    logs:
+      - {at: -20, level: INFO, message: "enqueued order-confirmations job for order=ord-5e6f0004"}
+      - {at: -9, level: WARN, message: "queue order-confirmations depth 12044, oldest job 6m"}
+      - {at: -2, level: WARN, message: "queue order-confirmations depth 48210, oldest job 22m"}
+    deploys:
+      - {id: deploy-001, at: -2880, version: v1, author: ci-bot, description: initial release}
+      - {id: deploy-002, at: -4320, version: v2, author: ci-bot, description: "add order notes field"}
+    pods:
+      - {name: checkout-7d9f8b6c5-x2x4p, phase: Running, ready: true, restarts: 0, detail: "v2, serving normally"}
+      - {name: checkout-worker-6b8d4c9f7-j8k1l, phase: Running, ready: true, restarts: 0, detail: "v2, 10/10 worker threads busy, cpu at limit"}
+      - {name: checkout-worker-6b8d4c9f7-n2m3o, phase: Running, ready: true, restarts: 0, detail: "v2, 10/10 worker threads busy, cpu at limit"}
