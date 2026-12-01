@@ -141,3 +141,32 @@ def test_stage_metrics_from_spans() -> None:
 def test_setup_is_off_without_an_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
     assert setup_telemetry("test") is False
+
+
+def test_gateway_backed_call_is_counted_once() -> None:
+    reader = InMemoryMetricReader()
+    provider = TracerProvider()
+    provider.add_span_processor(StageMetricsProcessor(MeterProvider([reader]).get_meter("t")))
+    tracer = provider.get_tracer("t")
+    with tracer.start_as_current_span("copilot.ask"):
+        for name, upstream in (("chat copilot-answer", True), ("gateway.request", False)):
+            with tracer.start_as_current_span(name) as s:
+                s.set_attribute("gen_ai.request.model", "copilot-answer")
+                s.set_attribute("gen_ai.usage.input_tokens", 100)
+                s.set_attribute("gen_ai.usage.output_tokens", 20)
+                s.set_attribute("pagerless.cost_usd", 0.001)
+                s.set_attribute("pagerless.metered_upstream", upstream)
+    m = _metrics(reader)
+    assert [n for _, n in m["pagerless.model.calls"]] == [1]
+    assert m["pagerless.cost_usd"] == [({"model": "copilot-answer"}, pytest.approx(0.001))]
+
+
+def test_traced_client_marks_gateway_calls_as_metered_upstream(spans: InMemorySpanExporter) -> None:
+    class ViaGateway(FixedClient):
+        metered_upstream = True
+
+    TracedModelClient(ViaGateway(cost=0.001)).complete(MSG, model="copilot-answer")
+    TracedModelClient(FixedClient(cost=0.001)).complete(MSG, model="copilot-answer")
+    via, direct = (dict(s.attributes or {}) for s in spans.get_finished_spans())
+    assert via["pagerless.metered_upstream"] is True
+    assert "pagerless.metered_upstream" not in direct

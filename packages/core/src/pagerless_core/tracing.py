@@ -56,6 +56,7 @@ STAGE_BUCKETS_MS = (
 COST_USD = "pagerless.cost_usd"
 CACHE_HIT = "pagerless.cache_hit"
 LOGICAL_MODEL = "gen_ai.request.model"
+METERED_UPSTREAM = "pagerless.metered_upstream"
 INPUT_TOKENS = "gen_ai.usage.input_tokens"
 OUTPUT_TOKENS = "gen_ai.usage.output_tokens"
 
@@ -123,8 +124,10 @@ def record_completion(s: Span, completion: Completion, logical_model: str) -> No
 class TracedModelClient:
     """Wraps any ``ModelClient`` so every model call is a ``chat <logical model>`` span.
 
-    Once the Gateway exists it emits its own ``gateway.request`` span; this one stays as
-    the client side of the call, and the Gateway's span becomes its child.
+    The Gateway emits its own ``gateway.request`` span, a child of this one. Both carry
+    token counts, so when the inner client is a ``GatewayModelClient`` this span is marked
+    ``pagerless.metered_upstream`` and ``StageMetricsProcessor`` leaves its tokens, cost and
+    call count to the Gateway's span (which knows the real backend and cache result).
     """
 
     def __init__(self, inner: ModelClient) -> None:
@@ -143,6 +146,8 @@ class TracedModelClient:
                 messages, model=model, max_tokens=max_tokens, temperature=temperature
             )
             record_completion(s, completion, model)
+            if getattr(self._inner, "metered_upstream", False):
+                s.set_attribute(METERED_UPSTREAM, True)
             return completion
 
 
@@ -190,6 +195,8 @@ class StageMetricsProcessor(SpanProcessor):
     - ``pagerless.requests`` per root span name: request count, the denominator for $/request
     - ``pagerless.cost_usd`` summed from model-call spans that know their price
     - ``pagerless.model.calls`` by logical model and cache hit: cache hit rate
+      (model-call spans marked ``pagerless.metered_upstream`` are skipped: the Gateway's
+      span counts that call)
     - ``pagerless.tokens`` by logical model and direction
     """
 
@@ -210,7 +217,7 @@ class StageMetricsProcessor(SpanProcessor):
         if span.parent is None:
             self._requests.add(1, {"entrypoint": span.name, "error": str(error).lower()})
         model = attrs.get(LOGICAL_MODEL)
-        if model is None or INPUT_TOKENS not in attrs:
+        if model is None or INPUT_TOKENS not in attrs or attrs.get(METERED_UPSTREAM):
             return
         m = str(model)
         cache_hit = str(attrs.get(CACHE_HIT, False)).lower()

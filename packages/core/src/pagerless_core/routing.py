@@ -11,6 +11,8 @@ Which default table applies:
   otherwise                             Anthropic if ANTHROPIC_API_KEY is set, else Gemini
                                         if GEMINI_API_KEY is set
 Per-route overrides (``PAGERLESS_MODEL_<NAME>``) win over either table.
+Setting ``PAGERLESS_GATEWAY_URL`` bypasses all of this: ``default_client()`` returns a
+``GatewayModelClient`` and the Gateway's own route table applies.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from collections.abc import Callable, Mapping
 from typing import Literal, Protocol
 
 from pagerless_core import anthropic_client, gemini_client
+from pagerless_core.gateway_client import GatewayModelClient, gateway_url
 from pagerless_core.model_client import ChatMessage, Completion, resolve_route
 
 Provider = Literal["anthropic", "gemini"]
@@ -111,8 +114,14 @@ class RoutedModelClient:
         )
 
 
-def missing_credentials(client: RoutedModelClient, logical_names: list[str]) -> list[str]:
-    """Human-readable problems, e.g. a route to Claude with no Anthropic key. Empty if OK."""
+def missing_credentials(
+    client: RoutedModelClient | GatewayModelClient, logical_names: list[str]
+) -> list[str]:
+    """Human-readable problems, e.g. a route to Claude with no Anthropic key. Empty if OK.
+
+    Through the Gateway the provider keys live in the Gateway, not here."""
+    if isinstance(client, GatewayModelClient):
+        return []
     problems = []
     for name in logical_names:
         model_id = client.route(name)
@@ -123,8 +132,11 @@ def missing_credentials(client: RoutedModelClient, logical_names: list[str]) -> 
     return problems
 
 
-def default_client() -> RoutedModelClient | None:
-    """A routed client over the default table, or None when no provider key is set."""
+def default_client() -> RoutedModelClient | GatewayModelClient | None:
+    """The Gateway client when ``PAGERLESS_GATEWAY_URL`` is set; otherwise a routed client
+    over the default table, or None when no provider key is set."""
+    if gateway_url():
+        return GatewayModelClient()
     provider = default_provider()
     if provider is None:
         return None
