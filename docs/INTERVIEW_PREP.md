@@ -173,7 +173,7 @@ like "Kyverno" or "Rustup". The reranker is what pays, mostly on multi-hop quest
 
 ## 2. Bench (evals and observability)
 
-Source: [Bench README](../packages/bench/README.md), [ADR 0004](adr/0004-bench-golden-set-and-gate.md). Judged run done (Gemini judge, one run); kappa still **TBD**.
+Source: [Bench README](../packages/bench/README.md), [ADR 0004](adr/0004-bench-golden-set-and-gate.md). Judged run done (Gemini judge, one run); judge–human agreement measured on 25 labels (kappa 0.10 on 1–5, limited by near-all-5 labels).
 
 **Key numbers:** golden set v1 with 80 items (68 answerable, 12 unanswerable, 15 held out);
 run-to-run spread of retrieval metrics 0.000 over two full runs; CI gate run time about 2 s
@@ -195,9 +195,27 @@ weights or an API key.
 ### Q: Why should I trust an LLM judge?
 You shouldn't by default. I hand-label 25 answers and report Cohen's kappa between the
 judge and me. The judge scores claim by claim (is each claim supported by its cited
-source?), not one overall score, so when a number moves I can see why. Kappa: **TBD** (25
-hand labels not done). The judge is `gemini-3.5-flash` grading `gemini-3.1-flash-lite`: same
-vendor, so some leniency is possible, which is exactly what kappa would show.
+source?), not one overall score, so when a number moves I can see why. Measured on 25
+answers I labelled myself: correctness matched exactly on 19 of 25 and within one point on
+21, Pearson 0.47, but Cohen's kappa on the 1-5 scale is only **0.10** and 0.29 for
+"correct (4+) or not". Abstention agrees on 24 of 25 (kappa 0.86), and faithfulness agrees
+on 25 of 25. I'd be careful with that: my labels were 24 fives and one 3, so there is
+almost nothing to rank, and a judge that always said 5 would match 24 of 25. Faithfulness
+has no negatives to test (neither of us found an unfaithful answer). The judge is
+`gemini-3.5-flash` grading `gemini-3.1-flash-lite`, same vendor, and the worry is leniency;
+the data says the opposite: it scored lower than me on 6 answers and higher on none,
+mostly because it scores against the reference answer's specific cause while I accepted
+other valid causes. So I treat its 1-5 correctness as a strict, unvalidated reading, and
+the next batch of labels oversamples answers it scored 1-3.
+
+### Q: Did a human check the golden set?
+Yes, all 80 items, on 2026-12-01: 77 accepted as written, 3 reference answers extended
+(the Patroni drain answer now says to keep the target replica from being promoted; the
+long-transaction answer says to terminate the backend when it is many short queries; the XID
+answer adds manual vacuum and more autovacuum workers). Each addition comes from the
+runbook text, so retrieval metrics did not move. The questions were not edited, and the set
+is still LLM-drafted: a reviewer who accepts 77 of 80 may be catching less than a second
+independent reviewer would.
 
 ### Q: How is the golden set built?
 80 items: 20 runbook lookups, 20 postmortem facts, 16 symptom → cause, 12 multi-hop and 12

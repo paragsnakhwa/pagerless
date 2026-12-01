@@ -3,6 +3,7 @@
 bench validate [golden.jsonl] [--corpus-manifest corpus/manifest.txt]
 bench copilot-retrieval --modes bm25,dense,hybrid,hybrid_rerank --out-dir runs/
 bench copilot-answers --limit 10 --out runs/answers.json     # needs GEMINI_ or ANTHROPIC_API_KEY
+bench judge-agreement [--labels ... --judge ...]   # judge vs hand labels, no model calls
 bench gate --run run.json --baseline baselines/x.json --config configs/x.yaml
 """
 
@@ -242,6 +243,14 @@ def _cmd_gate(args: argparse.Namespace) -> int:
     return 0 if result.passed else 1
 
 
+def _cmd_judge_agreement(args: argparse.Namespace) -> int:
+    from pagerless_bench.agreement import load, to_markdown
+
+    a = load(Path(args.labels), Path(args.judge))
+    _emit(to_markdown(a))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bench")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -282,6 +291,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     a.add_argument("--out", default="runs/copilot-answers.json")
     a.set_defaults(func=_cmd_copilot_answers)
+
+    ja = sub.add_parser("judge-agreement", help="judge vs hand labels (no model calls)")
+    ja.add_argument("--labels", default=str(BENCH / "data" / "human" / "answer-labels.json"))
+    ja.add_argument("--judge", default=str(BENCH / "data" / "human" / "judge-scores-25.json"))
+    ja.set_defaults(func=_cmd_judge_agreement)
 
     g = sub.add_parser("gate", help="compare a run against a baseline")
     g.add_argument("--run", required=True)
