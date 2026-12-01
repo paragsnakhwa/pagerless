@@ -202,7 +202,7 @@ regenerates `baselines/copilot-<mode>.json`, and the diff shows which items move
 
 ## Open items
 
-- Human review of the 80 items (provenance says `reviewed: false`); about 2 hours.
+- Human review of the 80 items (provenance says `reviewed: false`); about 2 hours. How-to: [REVIEW.md](REVIEW.md).
 - Hand-label 25 answers for judge–human kappa, and repeat the judged run once to get its spread.
 - Grow toward harder, less keyword-friendly questions; BM25 at 0.917 suggests v1 is easy for
   lexical search.
