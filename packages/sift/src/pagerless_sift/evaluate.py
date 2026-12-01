@@ -247,10 +247,51 @@ def run(
     return Run(system=system, config=config or {}, items=results, wall_s=time.perf_counter() - t0)
 
 
+def load_run(path: Path, items: Sequence[dataset.Item]) -> Run:
+    """A saved run, re-scored against the current labels of ``items`` (replies are kept, so
+    a label fix never needs a new model call). Items no longer in ``items`` are dropped."""
+    data = json.loads(path.read_text())
+    summary = data["summary"]
+    by_id = {i.id: i for i in items if i.label is not None}
+    results = []
+    for rec in data["items"]:
+        item = by_id.get(rec["id"])
+        if item is None or item.label is None:
+            continue
+        results.append(
+            ItemResult(
+                id=rec["id"],
+                group=group_of(item),
+                injected=item.injected,
+                reply=rec["reply"],
+                latency_ms=rec["latency_ms"],
+                input_tokens=rec.get("input_tokens", 0),
+                output_tokens=rec["output_tokens"],
+                cost_usd=rec["cost_usd"],
+                score=score_item(parse_reply(rec["reply"]), item.label),
+                error=rec["error"],
+                model=rec.get("model"),
+            )
+        )
+    wall = float(data.get("wall_s", summary.get("wall_s", 0.0)))
+    return Run(system=summary["system"], config=summary["config"], items=results, wall_s=wall)
+
+
+def retry_errors(previous: Run, predict: Predict, items: Sequence[dataset.Item]) -> Run:
+    """Re-run only the items that failed with a request error (e.g. a 429) and merge."""
+    failed = {r.id for r in previous.items if r.error}
+    again = {
+        r.id: r for r in run(previous.system, predict, [i for i in items if i.id in failed]).items
+    }
+    merged = [again.get(r.id, r) for r in previous.items]
+    return Run(previous.system, previous.config, merged, previous.wall_s)
+
+
 def save_run(r: Run, path: Path, gpu_usd_per_hour: float | None = None) -> dict[str, Any]:
     summary = r.summary(gpu_usd_per_hour)
     payload = {
         "summary": summary,
+        "wall_s": r.wall_s,
         "items": [
             {
                 "id": i.id,
@@ -258,6 +299,7 @@ def save_run(r: Run, path: Path, gpu_usd_per_hour: float | None = None) -> dict[
                 "injected": i.injected,
                 "reply": i.reply,
                 "latency_ms": round(i.latency_ms, 1),
+                "input_tokens": i.input_tokens,
                 "output_tokens": i.output_tokens,
                 "cost_usd": i.cost_usd,
                 "model": i.model,

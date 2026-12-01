@@ -103,7 +103,10 @@ def _eval(args: argparse.Namespace) -> int:
         price = PRICES_PER_MTOK.get(args.price_model) if args.price_model else None
         config["price_per_mtok"] = price
         predict = evaluate.model_client_predictor(client, args.model, shots, price)
-    run = evaluate.run(args.name, predict, items, concurrency=args.concurrency, config=config)
+    if args.retry_errors and args.out.exists():
+        run = evaluate.retry_errors(evaluate.load_run(args.out, items), predict, items)
+    else:
+        run = evaluate.run(args.name, predict, items, concurrency=args.concurrency, config=config)
     summary = evaluate.save_run(run, args.out, args.gpu_usd_per_hour)
     print(
         json.dumps(
@@ -133,6 +136,18 @@ def _apply_review(args: argparse.Namespace) -> int:
     dataset.save(items, args.data_dir)
     (args.data_dir / "REVIEW.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
+    return 0
+
+
+def _rescore(args: argparse.Namespace) -> int:
+    from pagerless_sift import evaluate
+
+    items = dataset.load_items_no_text("test", args.data_dir)
+    for path in args.runs:
+        old = json.loads(path.read_text())["summary"]
+        run = evaluate.load_run(path, items)
+        evaluate.save_run(run, path, old["config"].get("gpu_usd_per_hour"))
+        print(f"{path}: rescored {len(run.items)} items")
     return 0
 
 
@@ -175,11 +190,16 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--gpu-usd-per-hour", type=float, help="price self-hosted rows by GPU time")
     e.add_argument("--limit", type=int, default=0)
     e.add_argument("--out", type=Path, required=True)
+    e.add_argument("--retry-errors", action="store_true", help="re-run failed items in --out")
     e.set_defaults(func=_eval)
 
     rv = sub.add_parser("apply-review", help="apply human label checks to the test split")
     rv.add_argument("reviews", type=Path, help="directory of <item-id>.json review files")
     rv.set_defaults(func=_apply_review)
+
+    rs = sub.add_parser("rescore", help="re-score saved runs against current test labels")
+    rs.add_argument("runs", type=Path, nargs="+")
+    rs.set_defaults(func=_rescore)
 
     t = sub.add_parser("table", help="markdown results table from saved runs")
     t.add_argument("runs", type=Path, nargs="+")

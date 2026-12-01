@@ -80,3 +80,25 @@ def test_model_client_predictor() -> None:
 
     reply = evaluate.model_client_predictor(Fake(), "frontier")("raw")
     assert reply.cost_usd == 0.01
+
+
+def test_save_load_rescore_and_retry(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    calls = []
+
+    def flaky(raw: str) -> evaluate.Reply:
+        calls.append(raw)
+        if raw == "log 1" and len(calls) <= 4:
+            raise RuntimeError("429")
+        return evaluate.Reply(target_json(LABEL), 1.0)
+
+    items = _items()
+    path = tmp_path / "run.json"
+    evaluate.save_run(evaluate.run("x", flaky, items), path)
+    first = evaluate.load_run(path, items)
+    assert sum(1 for r in first.items if r.error) == 1
+    retried = evaluate.retry_errors(first, flaky, items)
+    assert not any(r.error for r in retried.items) and calls[-1] == "log 1"
+    relabelled = [
+        i.model_copy(update={"label": LABEL.model_copy(update={"service": "x"})}) for i in items
+    ]
+    assert evaluate.load_run(path, relabelled).summary()["overall"]["service"] == 0.0
