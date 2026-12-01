@@ -26,6 +26,7 @@ from pagerless_copilot.retrieval.rerank import DEFAULT_RERANK_MODEL, CrossEncode
 from pagerless_copilot.retrieval.types import Mode
 from pagerless_core import ModelClient
 from pagerless_core.anthropic_client import AnthropicModelClient, has_credentials
+from pagerless_core.gateway_client import GatewayModelClient, gateway_url
 from pagerless_core.tracing import (
     TracedModelClient,
     set_attributes,
@@ -80,7 +81,9 @@ def cmd_eval(args: argparse.Namespace) -> None:
 def cmd_ask(args: argparse.Namespace) -> None:
     retriever = _load(args, with_reranker=True)
     client: ModelClient
-    if has_credentials():
+    if gateway_url():
+        client = GatewayModelClient()
+    elif has_credentials():
         client = AnthropicModelClient()
     else:
         print("No ANTHROPIC_API_KEY: stub model (no model call, no cost).", file=sys.stderr)

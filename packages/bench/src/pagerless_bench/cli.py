@@ -3,6 +3,8 @@
 bench validate [golden.jsonl] [--corpus-manifest corpus/manifest.txt]
 bench copilot-retrieval --modes bm25,dense,hybrid,hybrid_rerank --out-dir runs/
 bench copilot-answers --limit 10 --out runs/answers.json     # needs GEMINI_ or ANTHROPIC_API_KEY
+bench review-sheets --run runs/copilot-answers.json       # HTML sheets for human review
+bench judge-agreement --labels answer-labels.json --run runs/copilot-answers.json
 bench gate --run run.json --baseline baselines/x.json --config configs/x.yaml
 bench triage --out runs/triage.json        # agent on 8 scenarios + 10 injection cases
 bench triage-live --out runs/triage-live.json   # agent on the live demo's 3 faults (Compose)
@@ -282,6 +284,36 @@ def _cmd_triage_live(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_review_sheets(args: argparse.Namespace) -> int:
+    from pagerless_bench.review import write_sheets
+
+    items = _load_items(args)
+    if items is None:
+        return 1
+    rows = None
+    if args.run:
+        rows = json.loads(Path(args.run).read_text(encoding="utf-8"))["per_item"]
+        if rows and "contexts" not in rows[0]:
+            print(
+                "Run file has no 'contexts'; rerun copilot-answers with the current code.",
+                file=sys.stderr,
+            )
+            return 1
+    for path in write_sheets(Path(args.out_dir), items, DEFAULT_CORPUS, rows):
+        print(f"wrote {path}")
+    return 0
+
+
+def _cmd_judge_agreement(args: argparse.Namespace) -> int:
+    from pagerless_bench.agreement import compare, load_labels
+
+    rows = json.loads(Path(args.run).read_text(encoding="utf-8"))["per_item"]
+    result = compare(load_labels(Path(args.labels)), rows)
+    for k, v in result.items():
+        print(f"{k}: {v:.3f}" if isinstance(v, float) else f"{k}: {v}")
+    return 0
+
+
 def _cmd_gate(args: argparse.Namespace) -> int:
     result = evaluate_gate(
         RunReport.load_metrics(Path(args.run)),
@@ -345,6 +377,19 @@ def main(argv: list[str] | None = None) -> int:
     tl.add_argument("--settle", type=float, default=60.0, help="seconds to collect alerts")
     tl.add_argument("--out", default="runs/triage-live.json")
     tl.set_defaults(func=_cmd_triage_live)
+
+    r = sub.add_parser("review-sheets", help="HTML sheets for human review and answer labelling")
+    golden_args(r)
+    r.add_argument(
+        "--run", help="judged run (copilot-answers.json); adds the answer-labelling sheet"
+    )
+    r.add_argument("--out-dir", default="review")
+    r.set_defaults(func=_cmd_review_sheets)
+
+    j = sub.add_parser("judge-agreement", help="judge vs human labels: kappa and Spearman")
+    j.add_argument("--labels", required=True, help="answer-labels.json exported from the sheet")
+    j.add_argument("--run", required=True, help="the judged run the 25 answers came from")
+    j.set_defaults(func=_cmd_judge_agreement)
 
     g = sub.add_parser("gate", help="compare a run against a baseline")
     g.add_argument("--run", required=True)

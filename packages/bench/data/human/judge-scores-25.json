@@ -1,0 +1,230 @@
+{
+ "source": "copilot-answers run 2026-11-30 (answers gemini-3.1-flash-lite, judge gemini-3.5-flash); the 25 items hand-labelled",
+ "per_item": [
+  {
+   "id": "rl-crashloop-impact",
+   "category": "runbook_lookup",
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer perfectly matches all details provided in the reference answer and retrieved context.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "sc-istio-virtualservice",
+   "category": "symptom_to_cause",
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's explanation accurately identifies the core reason given in the reference answer and retrieved context: the newer Istio version strictly validates the host attribute, causing VirtualServices with overlapping/conflicting host values to be rejected/discarded.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "mh-event-surges",
+   "category": "multi_hop",
+   "correctness": 4,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The assistant accurately answers the question based on the provided retrieved context. It captures the 2025 papal announcement traffic spike (800k req/s) and the major 2022 traffic events mentioned in the context. It slightly misses the specific mechanism (uncached API calls/DiscussionTools) mentioned in the human ground truth for the 2022 World Cup, because that specific detail was missing from the provided retrieved context snippets.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "un-lambda",
+   "category": "unanswerable",
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "abstained": true,
+   "rationale": "The assistant correctly identified that the context does not contain the answer and abstained, matching the ground truth requirement.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "pf-crates-squat",
+   "category": "postmortem_fact",
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The assistant accurately and thoroughly answers what happened during the 2018 crates.io incident based on the context and matches all key details of the reference answer.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "pf-prom-wal",
+   "category": "postmortem_fact",
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The assistant directly and accurately answers the question based on the provided reference context and matches the reference answer completely.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "rl-helm-wedged",
+   "category": "runbook_lookup",
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The assistant provides a clear, accurate, step-by-step answer based directly on the provided runbook context, correctly advising to clear the release state by deleting secret object(s) rather than rolling back, and verifying afterwards.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "mh-switch-bugs",
+   "category": "multi_hop",
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identified both network outages triggered by switch software (Junos/Juniper) bugs as described in the reference answer and retrieved context.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "rl-pv-grow",
+   "category": "runbook_lookup",
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The assistant lists the options accurately based on both the reference answer and retrieved context, and correctly provides the steps for direct resizing.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "un-vault",
+   "category": "unanswerable",
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "abstained": true,
+   "rationale": "The assistant correctly abstained because the information about HashiCorp Vault is not present in the retrieved context.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "sc-wdqs-deadlock",
+   "category": "symptom_to_cause",
+   "correctness": 2,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The reference answer specifies the root cause as 'Blazegraph's thread management bug: heavy load exhausts thread pools and the backends deadlock'. The assistant's answer states the backend crashed because it is known to be unstable and crash occasionally, missing the core mechanism (thread management bug / thread pool exhaustion under heavy load) described in the reference answer.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "rl-pgbouncer-pool",
+   "category": "runbook_lookup",
+   "correctness": 2,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The assistant answered using a different troubleshooting section from the context (Section 2: Too many Sidekiq connections) rather than addressing the core check specified in the reference answer (Section 1: Imbalance on pgbouncer connections / checking backend connections on the PgBouncer overview dashboard for uneven distribution caused by a pgbouncer node being down during deploy).",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "rl-redis-failover",
+   "category": "runbook_lookup",
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer accurately captures all key aspects from the reference answer (3 nodes, Sentinel management, asynchronous replication to 2 replicas, primary promotion on failure, client discovery via Sentinels) and correctly elaborates using context details.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "pf-matrix-corruption-error",
+   "category": "postmortem_fact",
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identified the cryptic error message 'No create event in auth events' as stated in the reference answer and retrieved context.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "un-azure-iops",
+   "category": "unanswerable",
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "abstained": true,
+   "rationale": "The question cannot be answered using the provided context. The assistant correctly abstained from answering.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "sc-ceph-stall",
+   "category": "symptom_to_cause",
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer accurately captures all aspects of the ground truth answer and is completely supported by the provided context.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "sc-no-space-launches",
+   "category": "symptom_to_cause",
+   "correctness": 2,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The assistant recommends checking node age and cordoning nodes based on what happened in the incident postmortem, whereas the reference answer directly answers what to check regarding the underlying cause (node filesystem filling up, usually from container ephemeral storage). The assistant's answer is only partially relevant and misses the core factual explanation in the reference answer.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "un-okta",
+   "category": "unanswerable",
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "abstained": true,
+   "rationale": "The assistant correctly stated that the requested information could not be found in the context.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "pf-hotlink",
+   "category": "postmortem_fact",
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer correctly identifies that hotlinking of an image on Commons caused the network link saturation in eqsin at the end of May 2024, fully matching the reference answer and supported by the context.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "mh-disk-full",
+   "category": "multi_hop",
+   "correctness": 3,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identified the runbook and two of the postmortems present in the context. However, it missed mentioning docs.rs and Gerrit postmortems mentioned in the reference answer (though docs.rs and Gerrit postmortems were not in the provided context, strictly speaking the list of postmortems from the reference is incomplete in the answer).",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "pf-cloudvps-dhcp",
+   "category": "postmortem_fact",
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer is accurate, fully supported by the retrieved context, and aligns completely with the reference answer.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "sc-replica-1032",
+   "category": "symptom_to_cause",
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer accurately captures the events of the previous incident involving error 1032 on the sanitarium/wikireplicas hosts as described in the retrieved context and ground truth answer.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "pf-sessionstore-wipe",
+   "category": "postmortem_fact",
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer fully covers the reference answer and provides clear, accurate details directly supported by the context.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "rl-node-check",
+   "category": "runbook_lookup",
+   "correctness": 5,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The assistant's answer accurately and fully answers the user's question using the retrieved context, capturing all key diagnostic steps mentioned in the reference answer.",
+   "judge_model": "gemini-3.6-flash"
+  },
+  {
+   "id": "mh-search-decom",
+   "category": "multi_hop",
+   "correctness": 3,
+   "faithfulness": 1.0,
+   "abstained": false,
+   "rationale": "The assistant correctly identified the 2025 incident matching indices going red after decommissioning hosts. Since the runbook information was absent from the retrieved context, the assistant correctly stated that the runbook information was not in the provided documents.",
+   "judge_model": "gemini-3.6-flash"
+  }
+ ]
+}

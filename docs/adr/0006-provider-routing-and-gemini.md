@@ -26,6 +26,9 @@ and swapping models is config, not code. Until now only `AnthropicModelClient` e
   `gemini-3.1-pro-preview` has none, so a Pro judge isn't an option on this key. Both are
   Gemini models, so some same-family leniency is possible; the judge–human kappa on 25
   hand labels is the check, and a Claude judge can be swapped in with one env var.
+  Measured 2026-12-01: kappa 0.10 on the 1-5 scale, the judge never more lenient than the
+  human (6 lower, 0 higher); the labels were nearly all 5s, so this is weak evidence either
+  way (Bench README, "Judge vs human agreement").
 - **Cost at paid list prices** (ai.google.dev pricing page, 2026-11-30), even though free-tier
   calls cost $0, so $/query compares across providers. Thinking tokens count as output.
 
