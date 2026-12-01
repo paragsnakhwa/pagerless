@@ -46,9 +46,13 @@ golden set v1 (80 items) ──► runner ──► Copilot retrieval (bm25 | de
 - **Graded relevance:** 3 = primary source, 2 = strongly supporting, 1 = tangential.
 - **Split:** every fifth item per category is `test` (15 items, 13 answerable). Nothing has
   been tuned on either split yet; report both once tuning starts.
-- **Provenance: all 80 items are `llm_drafted`, `reviewed: false`.** Claude wrote them from
-  the documents and checked every doc id and every reference answer against the source text.
-  They still need a human pass (see "Open items").
+- **Provenance: all 80 items are `llm_drafted_human_reviewed`, `reviewed: true`.** Claude
+  wrote them from the documents and checked every doc id and every reference answer against
+  the source text; Parag then reviewed all 80 (2026-12-01): 77 accepted as written and 3
+  reference answers extended (`rl-patroni-drain`: keep the target replica from being
+  promoted to primary; `rl-pg-trace-txn`: terminate the backend when the transaction is many
+  short queries; `rl-xid-first-step`: manual vacuum and more autovacuum workers). Questions
+  were not changed. The 3 additions come from the runbooks, so retrieval metrics are unchanged.
 - **Pooling:** after a first run, the top 3 documents of every mode were reviewed for each
   item, and 13 genuinely relevant documents that the first draft missed were added to 8
   items (marked in `provenance.notes`). This is the TREC pooling method; it stops a system
@@ -148,10 +152,53 @@ answer-level safety on this set; it saves the model call for the 10 whose top sc
 −4.0 has a thin margin, and 12 unanswerable questions is a small sample.
 
 **Caveats.** The judge and the answerer are both Gemini models, so same-vendor leniency is
-possible, and judge–human kappa is not measured yet (needs 25 hand labels). Faithfulness and
+possible; judge–human agreement is measured on 25 answers (next section). Faithfulness and
 citation accuracy are over answered questions only (66 of 80). One run, so no run-to-run spread
 for the judged metrics. Free tier allowed only 20 judge requests per day on the judge model, so
 this run was finished on prepaid credit.
+
+### Judge vs human agreement
+
+Parag hand-labelled 25 of the 80 answers (correctness 1–5, faithful yes/no, abstained yes/no)
+; 6 runbook, 6 postmortem, 5 symptom→cause, 4 multi-hop, 4
+unanswerable. Compared with the `gemini-3.5-flash` judge on the same answers:
+
+| Measure | Value |
+|---|---|
+| Correctness exact match | 19/25 |
+| Correctness within 1 point | 21/25 |
+| Mean correctness, human / judge | 4.92 / 4.44 |
+| Judge lower / higher than human | 6 / 0 |
+| Spearman | 0.42 |
+| Cohen's kappa, 1–5 exact | 0.10 |
+| Faithfulness agreement | 25/25 (human 0 unfaithful, judge 0 unfaithful) |
+| Abstention agreement | 24/25 (kappa 0.86) |
+
+**Read this with its limits.** The human labels are 24 fives and one 3, so there is almost
+nothing to rank. Exact-match 19/25 looks fine, but a judge that always said 5 would score
+24/25, so the 0.10 kappa is the honest number for the 1–5 scale. Faithfulness cannot be
+tested either: neither side found an unfaithful answer, so 25/25 only shows the judge is not
+flagging things the human accepts. Abstention (5 human, 4 judge) is the one clean signal.
+The judge is never more generous than the human (6 lower, 0 higher), which fits the worry
+that a same-vendor judge would be lenient: it is stricter, not lenient. Treat the 1–5
+correctness as a stricter-than-human reading, not as a number validated against human
+judgement.
+
+Disagreements (human → judge): `sc-no-space-launches` 3 → 2 (answer only says to cordon the
+node and check node age, misses the filling-filesystem cause; both agree it is weak, the
+judge is one point harsher); `mh-event-surges` 5 → 4; `sc-wdqs-deadlock` 5 → 2 and
+`rl-pgbouncer-pool` 5 → 2 (the judge wants the reference's specific root cause or section,
+Parag left no notes, so the likely reading is that he accepted a different cause or runbook section the answer cited);
+`mh-disk-full` 5 → 3 (reference lists docs.rs and Gerrit postmortems that were not in the
+retrieved context); `mh-search-decom` human abstained and gave 5, judge saw an answer and
+gave 3 (the answer named the incident and said the runbook is not in the sources, a partial
+abstention). Most of the gap looks like the judge scoring against the reference answer's exact
+content while the human accepted valid alternatives, mainly on symptom→cause and multi-hop.
+To get a usable kappa the next labelled batch should oversample answers the judge scored 1–3
+(19 of the 68 answerable are below 4) and the 2 false abstentions.
+
+Reproduce with no model calls: `uv run bench judge-agreement --labels packages/bench/data/human/answer-labels.json --run packages/bench/data/human/judge-scores-25.json`
+(judge scores for those 25, taken from the 2026-11-30 judged run).
 
 Hardware: cloud session, 4 vCPU Intel Xeon @ 2.10 GHz, no GPU. Building the index (embedding
 1,223 chunks) took 62 s; a full four-mode run takes about 110 s, almost all of it reranking.
@@ -202,7 +249,8 @@ regenerates `baselines/copilot-<mode>.json`, and the diff shows which items move
 
 ## Open items
 
-- Human review of the 80 items (provenance says `reviewed: false`); about 2 hours. How-to: [REVIEW.md](REVIEW.md).
-- Hand-label 25 answers for judge–human kappa, and repeat the judged run once to get its spread.
+- A second hand-labelling batch that oversamples judge scores of 1–3 (the first 25 were
+  almost all 5s, kappa 0.10 on the 1–5 scale, no unfaithful answers to test), and repeat the
+  judged run once to get its spread.
 - Grow toward harder, less keyword-friendly questions; BM25 at 0.917 suggests v1 is easy for
   lexical search.

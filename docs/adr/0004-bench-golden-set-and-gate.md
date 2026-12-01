@@ -18,8 +18,9 @@ is no model API key in the cloud environment yet. Copilot's first numbers came f
   make nDCG meaningful for multi-source questions. Headline metrics: recall@5, MRR, nDCG@10.
 - **Pooled relevance judgments.** After the first run, the top 3 docs of every mode were
   reviewed and missing relevant docs added, so no system is penalised for a correct find.
-- **Honest provenance.** Items record how they were written; v1 is `llm_drafted`,
-  `reviewed: false` until a human pass.
+- **Honest provenance.** Items record how they were written; v1 started as `llm_drafted`,
+  `reviewed: false`; after Parag's pass on 2026-12-01 (77 accepted, 3 reference answers
+  extended) all 80 are `llm_drafted_human_reviewed`, `reviewed: true`.
 - **20% held-out test split** per category, reported separately once tuning starts.
 - **CI gate on BM25 only.** BM25 needs no weights and builds over the corpus in about a
   second. Floors plus a maximum drop of 0.02 versus a committed baseline. Measured run-to-run

@@ -43,3 +43,20 @@ def test_compare_joins_by_id() -> None:
     assert out["faithful_kappa"] == 1.0
     assert out["correctness_within_1"] == 1.0
     assert out["correctness_exact"] == pytest.approx(2 / 3)
+
+
+def test_category_kappa_and_direction() -> None:
+    from pagerless_bench.agreement import category_kappa
+
+    assert category_kappa([5, 3, 5], [5, 3, 5]) == 1.0
+    assert category_kappa([5, 5], [5, 5]) is None
+    rows = [
+        {"id": "a", "correctness": 3, "faithfulness": 1.0, "abstained": False},
+        {"id": "b", "correctness": 5, "faithfulness": 1.0, "abstained": False},
+    ]
+    labels = [
+        {"id": "a", "correctness": 5, "faithful": True, "abstained": False},
+        {"id": "b", "correctness": 5, "faithful": True, "abstained": False},
+    ]
+    out = compare(labels, rows)
+    assert (out["judge_lower"], out["judge_higher"]) == (1, 0)

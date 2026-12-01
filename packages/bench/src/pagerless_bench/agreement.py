@@ -56,6 +56,14 @@ def spearman(a: Sequence[float], b: Sequence[float]) -> float | None:
     return float(cov / (va * vb) ** 0.5)
 
 
+def category_kappa(a: Sequence[float], b: Sequence[float]) -> float | None:
+    """Unweighted kappa over any categories (here the 1-5 scores); None when undefined."""
+    n = len(a)
+    observed = sum(x == y for x, y in zip(a, b, strict=True)) / n
+    expected = sum((a.count(c) / n) * (b.count(c) / n) for c in set(a) | set(b))
+    return None if expected == 1.0 else (observed - expected) / (1 - expected)
+
+
 def compare(
     labels: Sequence[Mapping[str, object]], rows: Sequence[Mapping[str, object]]
 ) -> dict[str, float | int | None]:
@@ -84,6 +92,9 @@ def compare(
         "correctness_exact": sum(x == y for x, y in zip(human_c, judge_c, strict=True)) / n,
         "correctness_within_1": sum(abs(x - y) <= 1 for x, y in zip(human_c, judge_c, strict=True))
         / n,
+        "correctness_kappa": category_kappa(human_c, judge_c),
+        "judge_lower": sum(j < h for h, j in zip(human_c, judge_c, strict=True)),
+        "judge_higher": sum(j > h for h, j in zip(human_c, judge_c, strict=True)),
         "correctness_mean_gap": sum(j - h for h, j in zip(human_c, judge_c, strict=True)) / n,
     }
 
