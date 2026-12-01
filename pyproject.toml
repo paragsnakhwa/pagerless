@@ -44,12 +44,17 @@ addopts = "-m 'not slow' --import-mode=importlib"
 
 [tool.mypy]
 strict = true
-packages = ["pagerless_core", "pagerless_copilot.retrieval", "pagerless_copilot.answer", "pagerless_copilot.evaluate", "pagerless_bench", "pagerless_triage", "pagerless_demo", "pagerless_gateway"]
+packages = ["pagerless_core", "pagerless_copilot.retrieval", "pagerless_copilot.answer", "pagerless_copilot.evaluate", "pagerless_bench", "pagerless_triage", "pagerless_demo", "pagerless_gateway", "pagerless_sift"]
 
 [[tool.mypy.overrides]]
 # Third-party libraries without type information.
-module = ["bm25s", "bm25s.*", "Stemmer", "lancedb", "lancedb.*", "sentence_transformers", "sentence_transformers.*"]
+module = ["bm25s", "bm25s.*", "Stemmer", "lancedb", "lancedb.*", "sentence_transformers", "sentence_transformers.*", "torch", "torch.*", "transformers", "transformers.*", "peft", "peft.*", "safetensors", "safetensors.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Training code calls into transformers/peft, which are partly untyped (and absent in CI).
+module = ["pagerless_sift.train"]
+disallow_untyped_calls = false
 
 [tool.ruff]
 line-length = 100

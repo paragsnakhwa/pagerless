@@ -1,0 +1,14 @@
+{
+  "counts": {
+    "test/loghub/seen": 59,
+    "test/loghub/unseen": 74,
+    "test/template/seen": 89,
+    "test/template/unseen": 58,
+    "train/loghub/seen": 456,
+    "train/template/seen": 1832,
+    "val/loghub/seen": 29,
+    "val/template/seen": 87
+  },
+  "labelled": 2684,
+  "total": 2684
+}

@@ -3,7 +3,14 @@ name = "pagerless-sift"
 version = "0.1.0"
 description = "LoRA fine-tune of a small model for alert and log to Incident JSON."
 requires-python = ">=3.12"
-dependencies = ["pagerless-core"]
+dependencies = ["pagerless-core", "httpx>=0.29.0", "pydantic>=2.6"]
+
+[project.optional-dependencies]
+# Training and local inference; installed on the GPU machine, never in CI.
+train = ["torch>=2.4", "transformers>=4.46", "peft>=0.13"]
+
+[project.scripts]
+pagerless-sift = "pagerless_sift.cli:main"
 
 [build-system]
 requires = ["hatchling"]
