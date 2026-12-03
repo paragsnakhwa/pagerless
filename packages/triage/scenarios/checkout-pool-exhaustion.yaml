@@ -1,0 +1,42 @@
+# A batch job holds every database connection; checkout requests time out waiting for one.
+# Mirrors `pagerless-demo inject pool`. Times are minutes relative to `now`.
+id: checkout-pool-exhaustion
+description: Batch job reconcile-orders leaks a long transaction per connection and exhausts the db pool.
+now: 1796000000
+incident:
+  service: checkout
+  severity: critical
+  symptom: checkout database connection pool saturated
+  error_signature: "could not acquire db connection within 500ms: pool exhausted"
+  suspected_component: db-pool
+  raw: '{"labels": {"alertname": "CheckoutDBPoolSaturated", "service": "checkout", "severity": "critical"}}'
+truth:
+  fault: pool
+  root_cause: >-
+    The reconcile-orders batch job holds all 10 database connections in open
+    (idle in transaction) transactions, so checkout requests can't get a connection.
+  root_cause_terms: [[reconcile-orders, batch job], [connection, pool, transaction]]
+  expected_actions: [terminate_transaction]
+  # Draft relevance labels for Bench; not yet reviewed by a human.
+  relevant_docs: [runbook-postgres-long-running-transaction, runbook-pgbouncer-saturation]
+services:
+  checkout:
+    metrics:
+      request_rate: [[-30, 5.1], [-25, 4.9], [-20, 5.0], [-15, 5.2], [-10, 5.0], [-6, 4.8], [-4, 5.1], [-2, 5.0], [0, 4.9]]
+      latency_p95_ms: [[-30, 160], [-25, 155], [-20, 162], [-15, 158], [-10, 161], [-6, 420], [-4, 505], [-2, 510], [0, 508]]
+      error_rate: [[-30, 0.0], [-25, 0.0], [-20, 0.0], [-15, 0.0], [-10, 0.0], [-6, 0.42], [-4, 0.97], [-2, 0.98], [0, 0.98]]
+      db_pool_utilization: [[-30, 0.3], [-25, 0.2], [-20, 0.3], [-15, 0.3], [-10, 0.2], [-6, 1.0], [-4, 1.0], [-2, 1.0], [0, 1.0]]
+    logs:
+      - {at: -40, level: INFO, message: "checkout started, db pool size 10"}
+      - {at: -12, level: INFO, message: "POST /checkout 200 order=ord-3fa1c2d9"}
+      - {at: -7, level: INFO, message: "cron: starting batch job reconcile-orders"}
+      - {at: -6.5, level: WARN, message: "batch job reconcile-orders holding 10 db connections (txn open)"}
+      - {at: -6, level: ERROR, message: "POST /checkout 503 could not acquire db connection within 500ms: pool exhausted (10/10 in use)"}
+      - {at: -5, level: WARN, message: "long-running transaction from reconcile-orders, age>60s, state=idle in transaction"}
+      - {at: -4, level: ERROR, message: "POST /checkout 503 could not acquire db connection within 500ms: pool exhausted (10/10 in use)"}
+      - {at: -3, level: WARN, message: "long-running transaction from reconcile-orders, age>180s, state=idle in transaction"}
+      - {at: -1, level: ERROR, message: "POST /checkout 503 could not acquire db connection within 500ms: pool exhausted (10/10 in use)"}
+    deploys:
+      - {id: deploy-001, at: -2880, version: v1, author: ci-bot, description: initial release}
+    pods:
+      - {name: checkout-7d9f8b6c5-x2x4p, ready: false, detail: "config v1, db pool 10/10 in use, readiness probe failing: db pool exhausted"}

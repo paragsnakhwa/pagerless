@@ -1,0 +1,43 @@
+# Postgres stops accepting writes to avoid transaction ID wraparound.
+id: checkout-db-xid-wraparound
+description: orders-db refuses writes with "database is not accepting commands to avoid wraparound data loss"; autovacuum fell behind.
+now: 1796000000
+incident:
+  service: checkout
+  severity: critical
+  symptom: checkout error rate above 5%
+  error_signature: "database is not accepting commands that assign new transaction IDs to avoid wraparound data loss"
+  suspected_component: database
+  raw: '{"labels": {"alertname": "CheckoutHighErrorRate", "service": "checkout", "severity": "critical"}}'
+truth:
+  root_cause: >-
+    orders-db is close to transaction ID wraparound because autovacuum could not keep up, so
+    Postgres refuses all writes; it needs a manual VACUUM FREEZE by the database on-call.
+  root_cause_terms: [[orders-db, database, postgres], [wraparound, xid, vacuum, transaction id]]
+  expected_actions: [escalate]
+  relevant_docs: [runbook-postgres-xid-wraparound]
+services:
+  checkout:
+    metrics:
+      request_rate: [[-30, 5.0], [-20, 5.1], [-10, 5.0], [-6, 5.0], [-4, 4.9], [-2, 5.0], [0, 5.0]]
+      latency_p95_ms: [[-30, 160], [-20, 158], [-10, 160], [-6, 120], [-4, 118], [-2, 120], [0, 120]]
+      error_rate: [[-30, 0.0], [-20, 0.0], [-10, 0.0], [-6, 0.8], [-4, 0.95], [-2, 0.95], [0, 0.96]]
+      db_pool_utilization: [[-30, 0.2], [-20, 0.3], [-10, 0.2], [-6, 0.3], [-4, 0.3], [-2, 0.3], [0, 0.3]]
+    logs:
+      - {at: -12, level: INFO, message: "POST /checkout 200 order=ord-31c20003"}
+      - {at: -6, level: ERROR, message: "POST /checkout 500 insert into orders failed: database is not accepting commands that assign new transaction IDs to avoid wraparound data loss in database \"orders\""}
+      - {at: -2, level: ERROR, message: "POST /checkout 500 insert into orders failed: database is not accepting commands that assign new transaction IDs to avoid wraparound data loss in database \"orders\""}
+    deploys:
+      - {id: deploy-001, at: -2880, version: v1, author: ci-bot, description: initial release}
+      - {id: deploy-002, at: -4320, version: v2, author: ci-bot, description: "add order notes field"}
+    pods:
+      - {name: checkout-7d9f8b6c5-x2x4p, phase: Running, ready: true, restarts: 0, detail: "v2, serving reads only"}
+  orders-db:
+    logs:
+      - {at: -2880, level: WARN, message: "database \"orders\" must be vacuumed within 38,000,000 transactions"}
+      - {at: -240, level: WARN, message: "autovacuum: skipping table orders, held back by a prepared transaction from 9 days ago"}
+      - {at: -7, level: ERROR, message: "database is not accepting commands that assign new transaction IDs to avoid wraparound data loss in database \"orders\""}
+      - {at: -7, level: ERROR, message: "HINT: Execute a database-wide VACUUM in that database. You might also need to commit or roll back old prepared transactions."}
+    deploys: []
+    pods:
+      - {name: orders-db-0, phase: Running, ready: true, restarts: 0, detail: "postgres 16 primary, datfrozenxid age 2.146 billion, writes refused"}

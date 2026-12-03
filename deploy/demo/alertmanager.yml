@@ -1,0 +1,13 @@
+# Every alert goes to the Pagerless webhook (POST /alerts on the triage service).
+route:
+  receiver: pagerless
+  group_by: ["alertname", "service"]
+  group_wait: 5s
+  group_interval: 30s
+  repeat_interval: 1h
+
+receivers:
+  - name: pagerless
+    webhook_configs:
+      - url: http://triage:8080/alerts
+        send_resolved: true

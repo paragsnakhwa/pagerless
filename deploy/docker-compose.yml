@@ -1,0 +1,132 @@
+# Local services. Sized for an 8 GB Mac: start only what the task needs.
+#
+# Live demo (about 120 MB of RAM in use; limits total 576 MB):
+#   docker compose -f deploy/docker-compose.yml up -d --build checkout prometheus alertmanager triage
+#   uv run pagerless-demo inject pool        # an alert reaches http://localhost:8080/incidents in ~1 min
+#
+# Tracing (see the root README, "Follow one request end to end"):
+#   Traces only (about 0.5 GB):  docker compose -f deploy/docker-compose.yml up -d phoenix otel-collector
+#   + Grafana (about 0.85 GB):    docker compose -f deploy/docker-compose.yml up -d phoenix otel-collector prometheus grafana
+#   Jaeger instead of Phoenix:    TRACES_BACKEND=http://jaeger:4318 docker compose -f deploy/docker-compose.yml --profile jaeger up -d jaeger otel-collector
+# Then run any Pagerless command with OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318.
+# Phoenix UI: http://localhost:6006   Grafana: http://localhost:3000   Jaeger UI: http://localhost:16686
+services:
+  checkout:
+    # Fake checkout API with Prometheus metrics and fault injection (packages/demo).
+    build: { context: .., dockerfile: packages/demo/Dockerfile }
+    image: pagerless-demo:dev
+    ports:
+      - "8000:8000"
+    mem_limit: 128m
+
+  prometheus:
+    # Shared: scrapes the demo service (alert rules) and the collector (Pagerless stage metrics).
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=6h
+      # Start each counter at 0 when it first appears (so the first CLI run is counted), and
+      # allow `increase(x[range] anchored)`, which counts exactly instead of extrapolating.
+      - --enable-feature=created-timestamp-zero-ingestion,promql-extended-range-selectors
+    volumes:
+      - ./demo/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./demo/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    mem_limit: 256m
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.0
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+    volumes:
+      - ./demo/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - "9093:9093"
+    mem_limit: 64m
+
+  triage:
+    # Pagerless alerts webhook: POST /alerts, GET /incidents (packages/triage).
+    # With PAGERLESS_TRIAGE_AGENT=1 the Triage agent investigates each alert against the live
+    # demo and waits for POST /incidents/{id}/decisions. Its model calls go to the Gateway on
+    # the host (PAGERLESS_GATEWAY_URL=http://host.docker.internal:8090) or straight to Gemini.
+    build: { context: .., dockerfile: packages/triage/Dockerfile }
+    image: pagerless-triage:dev
+    environment:
+      PAGERLESS_TRIAGE_AGENT: ${PAGERLESS_TRIAGE_AGENT:-}
+      PAGERLESS_SIFT: ${PAGERLESS_SIFT:-}   # 1 = Sift via the Gateway's sift route first (ADR 0010)
+      PAGERLESS_GATEWAY_URL: ${PAGERLESS_GATEWAY_URL:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      PROMETHEUS_URL: http://prometheus:9090
+      CHECKOUT_URL: http://checkout:8000
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${TRIAGE_OTLP_ENDPOINT:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8080:8080"
+    mem_limit: 384m # about 200 MiB in use with the agent and the BM25 index
+
+  otel-collector:
+    # One OTLP endpoint for every service: traces go to Phoenix (or Jaeger), metrics to Prometheus.
+    image: otel/opentelemetry-collector-contrib:0.166.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otel/collector.yaml:/etc/otelcol/config.yaml:ro
+    environment:
+      TRACES_BACKEND: ${TRACES_BACKEND:-http://phoenix:6006}
+    ports:
+      - "127.0.0.1:4318:4318" # OTLP HTTP (what Pagerless sends to)
+    mem_limit: 128m
+
+  phoenix:
+    # Primary trace viewer: waterfall plus LLM details (tokens, model, retrieved documents).
+    image: arizephoenix/phoenix:version-22.1.0
+    environment:
+      # Phoenix asks for a login when it listens on a non-loopback address, which it must
+      # inside a container. The host port is bound to 127.0.0.1, so only this machine sees it.
+      PHOENIX_ENABLE_AUTH: "false"
+      PHOENIX_DISABLE_AGENT_ASSISTANT: "true" # not needed, and it can run shell commands
+      PHOENIX_WORKING_DIR: /data # keep traces across restarts
+    volumes:
+      - phoenix-data:/data
+    ports:
+      - "127.0.0.1:6006:6006" # UI
+    mem_limit: 768m
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    environment:
+      # Local only: no login, read the provisioned dashboard straight away.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/pagerless.json
+      GF_PLUGINS_PREINSTALL_DISABLED: "true" # no plugin downloads at startup
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    mem_limit: 512m # 256m gets OOM-killed during startup
+
+  jaeger:
+    # Fallback trace viewer (see the header for how to switch the collector to it).
+    image: jaegertracing/all-in-one:1.62.0
+    profiles: ["jaeger"]
+    ports:
+      - "127.0.0.1:16686:16686" # UI
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    mem_limit: 512m
+
+  redis:
+    # Gateway: semantic cache and rate limiting (week 3 onward).
+    image: redis:7.4-alpine
+    ports:
+      - "6379:6379"
+    mem_limit: 256m
+
+volumes:
+  phoenix-data:
+  prometheus-data:

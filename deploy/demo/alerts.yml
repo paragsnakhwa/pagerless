@@ -1,0 +1,39 @@
+# One rule per injected fault. `for: 30s` keeps the demo quick; production rules would
+# wait longer to avoid paging on blips.
+groups:
+  - name: checkout
+    rules:
+      - alert: CheckoutHighLatency
+        expr: >-
+          histogram_quantile(0.95, sum by (le, service)
+          (rate(http_request_duration_seconds_bucket{route="/checkout"}[1m]))) > 0.5
+        for: 30s
+        labels:
+          severity: high
+          component: api
+        annotations:
+          summary: "checkout p95 latency above 500ms"
+          description: "p95 latency is {{ $value | humanizeDuration }} over the last minute."
+          runbook: "search_runbooks: slow requests database latency"
+
+      - alert: CheckoutHighErrorRate
+        expr: >-
+          sum by (service) (rate(http_requests_total{route="/checkout",status=~"5.."}[1m]))
+          / sum by (service) (rate(http_requests_total{route="/checkout"}[1m])) > 0.05
+        for: 30s
+        labels:
+          severity: critical
+          component: api
+        annotations:
+          summary: "checkout error rate above 5%"
+          description: "{{ $value | humanizePercentage }} of checkout requests return 5xx."
+
+      - alert: CheckoutDBPoolSaturated
+        expr: max by (service) (db_pool_connections_in_use / db_pool_size) >= 0.9
+        for: 30s
+        labels:
+          severity: critical
+          component: db-pool
+        annotations:
+          summary: "checkout database connection pool saturated"
+          description: "{{ $value | humanizePercentage }} of database connections are in use."
