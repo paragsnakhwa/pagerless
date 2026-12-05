@@ -1,0 +1,47 @@
+# Gateway config for the Sift benchmark: one Gemini model, no fallback (a fallback would
+# mix two models in one row), no semantic cache (similar logs must not reuse answers).
+backends:
+- name: gemini-flash-lite
+  kind: gemini
+  model_id: gemini-3.1-flash-lite
+  base_url: null
+  api_key_env: null
+  price:
+    input: 0.25
+    output: 1.5
+  rpm: 15.0
+  timeout_s: 30.0
+- name: gemini-flash
+  kind: gemini
+  model_id: gemini-3.5-flash
+  base_url: null
+  api_key_env: null
+  price:
+    input: 1.5
+    output: 9.0
+  rpm: 120.0
+  timeout_s: 60.0
+routes:
+  cheap:
+  - gemini-flash-lite
+  frontier:
+  - gemini-flash
+  sift-frontier:
+  - gemini-flash
+cache:
+  enabled: false
+  threshold: 0.92
+  ttl_s: 3600.0
+  max_entries: 2000
+  cache_nonzero_temperature: false
+limits:
+  enabled: true
+  tokens_per_minute: 600000.0
+  burst_tokens: 100000.0
+  max_request_cost_usd: 0.5
+breaker:
+  failure_threshold: 5
+  cooldown_s: 30.0
+auto:
+  complex_input_tokens: 800
+  complex_turns: 6

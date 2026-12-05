@@ -1,0 +1,10 @@
+{
+  "checked": 133,
+  "fixed": 6,
+  "label_error_rate": 0.0451,
+  "field_fixes": {
+    "service": 1,
+    "severity": 4,
+    "suspected_component": 2
+  }
+}
