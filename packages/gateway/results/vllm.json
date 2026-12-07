@@ -1,0 +1,264 @@
+{
+ "sweep": {
+  "gateway, 1 concurrent": {
+   "requests": 24,
+   "ok": 24,
+   "error_rate": 0.0,
+   "errors": {},
+   "ttft_p50_ms": 196.6,
+   "ttft_p95_ms": 570.4,
+   "latency_p50_ms": 1948.8,
+   "latency_p99_ms": 2631.5,
+   "output_tokens_per_s": 115.8,
+   "requests_per_s": 0.69,
+   "by_backend": {
+    "vllm": 24
+   }
+  },
+  "gateway, 4 concurrent": {
+   "requests": 24,
+   "ok": 24,
+   "error_rate": 0.0,
+   "errors": {},
+   "ttft_p50_ms": 197.9,
+   "ttft_p95_ms": 630.6,
+   "latency_p50_ms": 1998.8,
+   "latency_p99_ms": 2443.7,
+   "output_tokens_per_s": 440.9,
+   "requests_per_s": 2.46,
+   "by_backend": {
+    "vllm": 24
+   }
+  },
+  "gateway, 16 concurrent": {
+   "requests": 64,
+   "ok": 64,
+   "error_rate": 0.0,
+   "errors": {},
+   "ttft_p50_ms": 208.9,
+   "ttft_p95_ms": 656.1,
+   "latency_p50_ms": 2143.7,
+   "latency_p99_ms": 2860.8,
+   "output_tokens_per_s": 1462.7,
+   "requests_per_s": 8.16,
+   "by_backend": {
+    "vllm": 64
+   }
+  },
+  "gateway, 32 concurrent": {
+   "requests": 128,
+   "ok": 128,
+   "error_rate": 0.0,
+   "errors": {},
+   "ttft_p50_ms": 532.4,
+   "ttft_p95_ms": 733.0,
+   "latency_p50_ms": 2583.6,
+   "latency_p99_ms": 2892.7,
+   "output_tokens_per_s": 2498.4,
+   "requests_per_s": 13.3,
+   "by_backend": {
+    "vllm": 128
+   }
+  },
+  "gateway, 64 concurrent": {
+   "requests": 256,
+   "ok": 256,
+   "error_rate": 0.0,
+   "errors": {},
+   "ttft_p50_ms": 519.7,
+   "ttft_p95_ms": 828.9,
+   "latency_p50_ms": 2668.0,
+   "latency_p99_ms": 3165.5,
+   "output_tokens_per_s": 4601.5,
+   "requests_per_s": 26.75,
+   "by_backend": {
+    "vllm": 256
+   }
+  },
+  "gateway, 128 concurrent": {
+   "requests": 512,
+   "ok": 512,
+   "error_rate": 0.0,
+   "errors": {},
+   "ttft_p50_ms": 1093.8,
+   "ttft_p95_ms": 1839.1,
+   "latency_p50_ms": 3392.1,
+   "latency_p99_ms": 4524.6,
+   "output_tokens_per_s": 6830.2,
+   "requests_per_s": 38.59,
+   "by_backend": {
+    "vllm": 512
+   }
+  },
+  "gateway, 256 concurrent": {
+   "requests": 1024,
+   "ok": 1024,
+   "error_rate": 0.0,
+   "errors": {},
+   "ttft_p50_ms": 4690.8,
+   "ttft_p95_ms": 5535.9,
+   "latency_p50_ms": 6743.4,
+   "latency_p99_ms": 8397.2,
+   "output_tokens_per_s": 6657.8,
+   "requests_per_s": 37.1,
+   "by_backend": {
+    "vllm": 1024
+   }
+  },
+  "direct to vLLM, 16 concurrent": {
+   "requests": 64,
+   "ok": 64,
+   "error_rate": 0.0,
+   "errors": {},
+   "ttft_p50_ms": 209.4,
+   "ttft_p95_ms": 597.1,
+   "latency_p50_ms": 2182.9,
+   "latency_p99_ms": 2718.5,
+   "output_tokens_per_s": 1489.9,
+   "requests_per_s": 7.65,
+   "by_backend": {
+    "direct": 64
+   }
+  },
+  "direct to vLLM, 64 concurrent": {
+   "requests": 256,
+   "ok": 256,
+   "error_rate": 0.0,
+   "errors": {},
+   "ttft_p50_ms": 230.7,
+   "ttft_p95_ms": 849.7,
+   "latency_p50_ms": 2633.5,
+   "latency_p99_ms": 3365.8,
+   "output_tokens_per_s": 4967.3,
+   "requests_per_s": 26.21,
+   "by_backend": {
+    "direct": 256
+   }
+  },
+  "direct to vLLM, 128 concurrent": {
+   "requests": 512,
+   "ok": 512,
+   "error_rate": 0.0,
+   "errors": {},
+   "ttft_p50_ms": 247.3,
+   "ttft_p95_ms": 1540.0,
+   "latency_p50_ms": 3354.9,
+   "latency_p99_ms": 5071.9,
+   "output_tokens_per_s": 7621.9,
+   "requests_per_s": 40.05,
+   "by_backend": {
+    "direct": 512
+   }
+  },
+  "direct to vLLM, 256 concurrent": {
+   "requests": 1024,
+   "ok": 1024,
+   "error_rate": 0.0,
+   "errors": {},
+   "ttft_p50_ms": 329.0,
+   "ttft_p95_ms": 3209.8,
+   "latency_p50_ms": 5463.3,
+   "latency_p99_ms": 9911.1,
+   "output_tokens_per_s": 9578.6,
+   "requests_per_s": 49.2,
+   "by_backend": {
+    "direct": 1024
+   }
+  }
+ },
+ "cache": {
+  "cache off": {
+   "requests": 160,
+   "ok": 160,
+   "error_rate": 0.0,
+   "errors": {},
+   "ttft_p50_ms": 195.1,
+   "ttft_p95_ms": 507.2,
+   "latency_p50_ms": 2006.1,
+   "latency_p99_ms": 2352.0,
+   "output_tokens_per_s": 485.4,
+   "requests_per_s": 2.05,
+   "by_backend": {
+    "vllm": 160
+   },
+   "cache_hits": 0,
+   "backend_calls": 160
+  },
+  "cache on": {
+   "requests": 160,
+   "ok": 160,
+   "error_rate": 0.0,
+   "errors": {},
+   "ttft_p50_ms": 1.2,
+   "ttft_p95_ms": 527.1,
+   "latency_p50_ms": 1.4,
+   "latency_p99_ms": 2592.9,
+   "output_tokens_per_s": 1599.5,
+   "requests_per_s": 6.76,
+   "by_backend": {
+    "None": 0,
+    "vllm": 50
+   },
+   "cache_hits": 110,
+   "backend_calls": 50
+  }
+ },
+ "failover": {
+  "before_kill": {
+   "requests": 109,
+   "ok": 109,
+   "error_rate": 0.0,
+   "errors": {},
+   "ttft_p50_ms": 203.6,
+   "ttft_p95_ms": 854.7,
+   "latency_p50_ms": 2055.3,
+   "latency_p99_ms": 3618.9,
+   "output_tokens_per_s": 857.3,
+   "requests_per_s": 4.96,
+   "by_backend": {
+    "vllm": 109
+   }
+  },
+  "after_kill": {
+   "requests": 196,
+   "ok": 196,
+   "error_rate": 0.0,
+   "errors": {},
+   "ttft_p50_ms": 1610.4,
+   "ttft_p95_ms": 1945.8,
+   "latency_p50_ms": 1610.8,
+   "latency_p99_ms": 2300.3,
+   "output_tokens_per_s": 1247.3,
+   "requests_per_s": 4.96,
+   "by_backend": {
+    "gemini-flash-lite": 196
+   }
+  },
+  "first_fallback_success_s": 3.38,
+  "counters": {
+   "requests": 305,
+   "cache_hits": 0,
+   "cache_misses": 0,
+   "rate_limited": 0,
+   "fallbacks": 196,
+   "failures": 0,
+   "by_backend": {
+    "vllm": 109,
+    "gemini-flash-lite": 196
+   }
+  }
+ },
+ "_meta": {
+  "stub_cheap_latency_s": 0.8,
+  "stub_frontier_latency_s": 2.0,
+  "wall_s": 305.1,
+  "pod": {
+   "gpu": "NVIDIA A40 48 GB (RunPod secure cloud, SE)",
+   "price_per_hr_usd": 0.59,
+   "image": "vllm/vllm-openai:v0.28.0",
+   "args": "--model Qwen/Qwen2.5-1.5B-Instruct --max-model-len 4096",
+   "pod_minutes": 18,
+   "note": "direct 128/256 rows ran right after the main run, same pod"
+  }
+ }
+}

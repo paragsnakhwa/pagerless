@@ -1,0 +1,65 @@
+{
+ "n": 80,
+ "sweep": [
+  {
+   "threshold": 0.8,
+   "paraphrase_hit_rate": 0.925,
+   "paraphrase_wrong_source": 0,
+   "near_miss_false_hit_rate": 0.412
+  },
+  {
+   "threshold": 0.84,
+   "paraphrase_hit_rate": 0.912,
+   "paraphrase_wrong_source": 0,
+   "near_miss_false_hit_rate": 0.175
+  },
+  {
+   "threshold": 0.86,
+   "paraphrase_hit_rate": 0.8,
+   "paraphrase_wrong_source": 0,
+   "near_miss_false_hit_rate": 0.113
+  },
+  {
+   "threshold": 0.88,
+   "paraphrase_hit_rate": 0.725,
+   "paraphrase_wrong_source": 0,
+   "near_miss_false_hit_rate": 0.05
+  },
+  {
+   "threshold": 0.9,
+   "paraphrase_hit_rate": 0.575,
+   "paraphrase_wrong_source": 0,
+   "near_miss_false_hit_rate": 0.037
+  },
+  {
+   "threshold": 0.92,
+   "paraphrase_hit_rate": 0.475,
+   "paraphrase_wrong_source": 0,
+   "near_miss_false_hit_rate": 0.013
+  },
+  {
+   "threshold": 0.94,
+   "paraphrase_hit_rate": 0.3,
+   "paraphrase_wrong_source": 0,
+   "near_miss_false_hit_rate": 0.0
+  },
+  {
+   "threshold": 0.96,
+   "paraphrase_hit_rate": 0.1,
+   "paraphrase_wrong_source": 0,
+   "near_miss_false_hit_rate": 0.0
+  },
+  {
+   "threshold": 0.98,
+   "paraphrase_hit_rate": 0.0,
+   "paraphrase_wrong_source": 0,
+   "near_miss_false_hit_rate": 0.0
+  }
+ ],
+ "embed_ms_per_query": 13.2,
+ "_meta": {
+  "stub_cheap_latency_s": 0.8,
+  "stub_frontier_latency_s": 2.0,
+  "wall_s": 41.6
+ }
+}

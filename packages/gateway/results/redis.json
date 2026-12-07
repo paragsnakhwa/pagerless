@@ -1,0 +1,64 @@
+{
+ "cache, 2 replicas / memory": {
+  "requests": 160,
+  "ok": 160,
+  "errors_5xx": 0,
+  "rate_limited_429": 0,
+  "p50_ms": 3.5,
+  "p95_ms": 56.2,
+  "cost_usd": 0.011895,
+  "cost_per_1k_usd": 0.0743,
+  "cache_hit_rate": 0.6,
+  "wrong_answers": null,
+  "by_backend": {
+   "-": 0,
+   "cheap": 64
+  },
+  "hit_p50_ms": 2.7,
+  "miss_p50_ms": 54.6
+ },
+ "cache, 2 replicas / redis": {
+  "requests": 160,
+  "ok": 160,
+  "errors_5xx": 0,
+  "rate_limited_429": 0,
+  "p50_ms": 3.4,
+  "p95_ms": 59.2,
+  "cost_usd": 0.009291,
+  "cost_per_1k_usd": 0.0581,
+  "cache_hit_rate": 0.688,
+  "wrong_answers": null,
+  "by_backend": {
+   "-": 0,
+   "cheap": 50
+  },
+  "hit_p50_ms": 3.0,
+  "miss_p50_ms": 57.4
+ },
+ "limits, 1 replica / memory": {
+  "configured_tokens_per_minute": 30000.0,
+  "requests": 6416,
+  "admitted": 106,
+  "admitted_per_minute": 318.0,
+  "rate_limited_429": 6310
+ },
+ "limits, 2 replicas / memory": {
+  "configured_tokens_per_minute": 30000.0,
+  "requests": 6133,
+  "admitted": 209,
+  "admitted_per_minute": 627.0,
+  "rate_limited_429": 5924
+ },
+ "limits, 2 replicas / redis": {
+  "configured_tokens_per_minute": 30000.0,
+  "requests": 6024,
+  "admitted": 105,
+  "admitted_per_minute": 315.0,
+  "rate_limited_429": 5919
+ },
+ "_meta": {
+  "stub_cheap_latency_s": 0.8,
+  "stub_frontier_latency_s": 2.0,
+  "wall_s": 86.2
+ }
+}

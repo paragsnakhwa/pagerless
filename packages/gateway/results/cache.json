@@ -1,0 +1,113 @@
+{
+ "skewed / cache-off": {
+  "requests": 150,
+  "ok": 150,
+  "errors_5xx": 0,
+  "rate_limited_429": 0,
+  "p50_ms": 895.1,
+  "p95_ms": 957.0,
+  "cost_usd": 0.046033,
+  "cost_per_1k_usd": 0.3069,
+  "cache_hit_rate": 0.0,
+  "wrong_answers": 0,
+  "by_backend": {
+   "cheap": 150
+  },
+  "miss_p50_ms": 895.1,
+  "hit_p50_ms": null
+ },
+ "skewed / exact-match-only": {
+  "requests": 150,
+  "ok": 150,
+  "errors_5xx": 0,
+  "rate_limited_429": 0,
+  "p50_ms": 9.6,
+  "p95_ms": 973.1,
+  "cost_usd": 0.022682,
+  "cost_per_1k_usd": 0.1512,
+  "cache_hit_rate": 0.507,
+  "wrong_answers": 0,
+  "by_backend": {
+   "-": 0,
+   "cheap": 74
+  },
+  "miss_p50_ms": 920.3,
+  "hit_p50_ms": 2.4
+ },
+ "skewed / semantic": {
+  "requests": 150,
+  "ok": 150,
+  "errors_5xx": 0,
+  "rate_limited_429": 0,
+  "p50_ms": 19.6,
+  "p95_ms": 975.1,
+  "cost_usd": 0.022071,
+  "cost_per_1k_usd": 0.1471,
+  "cache_hit_rate": 0.52,
+  "wrong_answers": 0,
+  "by_backend": {
+   "-": 0,
+   "cheap": 72
+  },
+  "miss_p50_ms": 918.4,
+  "hit_p50_ms": 2.3
+ },
+ "uniform / cache-off": {
+  "requests": 150,
+  "ok": 150,
+  "errors_5xx": 0,
+  "rate_limited_429": 0,
+  "p50_ms": 895.4,
+  "p95_ms": 957.9,
+  "cost_usd": 0.045984,
+  "cost_per_1k_usd": 0.3066,
+  "cache_hit_rate": 0.0,
+  "wrong_answers": 0,
+  "by_backend": {
+   "cheap": 150
+  },
+  "miss_p50_ms": 895.4,
+  "hit_p50_ms": null
+ },
+ "uniform / exact-match-only": {
+  "requests": 150,
+  "ok": 150,
+  "errors_5xx": 0,
+  "rate_limited_429": 0,
+  "p50_ms": 894.5,
+  "p95_ms": 980.6,
+  "cost_usd": 0.031885,
+  "cost_per_1k_usd": 0.2126,
+  "cache_hit_rate": 0.307,
+  "wrong_answers": 0,
+  "by_backend": {
+   "-": 0,
+   "cheap": 104
+  },
+  "miss_p50_ms": 922.2,
+  "hit_p50_ms": 2.5
+ },
+ "uniform / semantic": {
+  "requests": 150,
+  "ok": 150,
+  "errors_5xx": 0,
+  "rate_limited_429": 0,
+  "p50_ms": 881.3,
+  "p95_ms": 978.7,
+  "cost_usd": 0.02912,
+  "cost_per_1k_usd": 0.1941,
+  "cache_hit_rate": 0.367,
+  "wrong_answers": 0,
+  "by_backend": {
+   "-": 0,
+   "cheap": 95
+  },
+  "miss_p50_ms": 920.6,
+  "hit_p50_ms": 2.5
+ },
+ "_meta": {
+  "stub_cheap_latency_s": 0.8,
+  "stub_frontier_latency_s": 2.0,
+  "wall_s": 630.8
+ }
+}

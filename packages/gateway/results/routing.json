@@ -1,0 +1,38 @@
+{
+ "all-frontier": {
+  "requests": 300,
+  "ok": 300,
+  "errors_5xx": 0,
+  "rate_limited_429": 0,
+  "p50_ms": 2213.1,
+  "p95_ms": 2384.7,
+  "cost_usd": 0.775674,
+  "cost_per_1k_usd": 2.5856,
+  "cache_hit_rate": 0.0,
+  "wrong_answers": null,
+  "by_backend": {
+   "frontier": 300
+  }
+ },
+ "auto-routing": {
+  "requests": 300,
+  "ok": 300,
+  "errors_5xx": 0,
+  "rate_limited_429": 0,
+  "p50_ms": 924.3,
+  "p95_ms": 2363.0,
+  "cost_usd": 0.466918,
+  "cost_per_1k_usd": 1.5564,
+  "cache_hit_rate": 0.0,
+  "wrong_answers": null,
+  "by_backend": {
+   "cheap": 202,
+   "frontier": 98
+  }
+ },
+ "_meta": {
+  "stub_cheap_latency_s": 0.8,
+  "stub_frontier_latency_s": 2.0,
+  "wall_s": 139.0
+ }
+}

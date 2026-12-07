@@ -1,0 +1,71 @@
+{
+ "limiter-off": {
+  "polite": {
+   "requests": 8,
+   "ok": 8,
+   "errors_5xx": 0,
+   "rate_limited_429": 0,
+   "p50_ms": 2424.1,
+   "p95_ms": 2741.6,
+   "cost_usd": 0.002451,
+   "cost_per_1k_usd": 0.3064,
+   "cache_hit_rate": 0.0,
+   "wrong_answers": null,
+   "by_backend": {
+    "cheap": 8
+   }
+  },
+  "greedy": {
+   "requests": 91,
+   "ok": 91,
+   "errors_5xx": 0,
+   "rate_limited_429": 0,
+   "p50_ms": 2406.8,
+   "p95_ms": 2667.8,
+   "cost_usd": 0.027819,
+   "cost_per_1k_usd": 0.3057,
+   "cache_hit_rate": 0.0,
+   "wrong_answers": null,
+   "by_backend": {
+    "cheap": 91
+   }
+  }
+ },
+ "limiter-on": {
+  "polite": {
+   "requests": 13,
+   "ok": 13,
+   "errors_5xx": 0,
+   "rate_limited_429": 0,
+   "p50_ms": 901.0,
+   "p95_ms": 2645.2,
+   "cost_usd": 0.003975,
+   "cost_per_1k_usd": 0.3058,
+   "cache_hit_rate": 0.0,
+   "wrong_answers": null,
+   "by_backend": {
+    "cheap": 13
+   }
+  },
+  "greedy": {
+   "requests": 1718,
+   "ok": 66,
+   "errors_5xx": 0,
+   "rate_limited_429": 1652,
+   "p50_ms": 1740.0,
+   "p95_ms": 2643.9,
+   "cost_usd": 0.020161,
+   "cost_per_1k_usd": 0.3055,
+   "cache_hit_rate": 0.0,
+   "wrong_answers": null,
+   "by_backend": {
+    "cheap": 66
+   }
+  }
+ },
+ "_meta": {
+  "stub_cheap_latency_s": 0.8,
+  "stub_frontier_latency_s": 2.0,
+  "wall_s": 47.2
+ }
+}

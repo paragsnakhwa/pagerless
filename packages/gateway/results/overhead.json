@@ -1,0 +1,22 @@
+{
+ "stub_delay_ms": 50.0,
+ "requests": 150,
+ "ok": 150,
+ "errors_5xx": 0,
+ "rate_limited_429": 0,
+ "p50_ms": 53.0,
+ "p95_ms": 54.0,
+ "cost_usd": 0.02791,
+ "cost_per_1k_usd": 0.1861,
+ "cache_hit_rate": 0.0,
+ "wrong_answers": null,
+ "by_backend": {
+  "cheap": 150
+ },
+ "overhead_p50_ms": 3.0,
+ "_meta": {
+  "stub_cheap_latency_s": 0.8,
+  "stub_frontier_latency_s": 2.0,
+  "wall_s": 9.7
+ }
+}

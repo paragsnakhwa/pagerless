@@ -1,0 +1,26 @@
+{
+ "what": "All 80 golden questions answered by the cheap and the frontier route; judge gemini-3.5-flash (served as gemini-3.6-flash); retrieval hybrid+rerank, min_rerank_score -4.0. 68 answerable, 12 unanswerable.",
+ "n": 80,
+ "cheap (gemini-3.1-flash-lite)": {
+  "correctness_mean": 4.19,
+  "faithfulness": 0.995,
+  "false_abstentions": 2,
+  "usd_per_query": 0.00071,
+  "latency_p50_ms": 2295,
+  "latency_p95_ms": 2883
+ },
+ "frontier (gemini-3.5-flash, served as gemini-3.6-flash)": {
+  "correctness_mean": 4.16,
+  "faithfulness": 1.0,
+  "false_abstentions": 5,
+  "usd_per_query": 0.00444,
+  "usd_note": "computed from tokens at $1.50/$9.00 per M (served id has no price entry)",
+  "latency_p50_ms": 2962,
+  "latency_p95_ms": 6131
+ },
+ "paired_correctness": {
+  "cheap_better": 9,
+  "tie": 65,
+  "frontier_better": 6
+ }
+}
