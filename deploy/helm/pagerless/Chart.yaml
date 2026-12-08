@@ -1,0 +1,6 @@
+apiVersion: v2
+name: pagerless
+description: Pagerless on a small local Kubernetes cluster (kind) - Copilot, Triage, Gateway, OTel collector and the checkout demo. Models stay outside the cluster.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

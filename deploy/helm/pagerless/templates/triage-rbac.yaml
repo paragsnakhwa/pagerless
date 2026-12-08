@@ -1,0 +1,30 @@
+{{- if .Values.triage.enabled }}
+# Triage may read pods, pod logs and events in the sandbox namespace, and nothing else:
+# no write verbs, no Secrets or ConfigMaps, no other namespace, no cluster-wide access.
+# `kubectl auth can-i` checks for this are in deploy/k8s/check-rbac.sh.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: triage-read-only
+  namespace: {{ .Values.sandboxNamespace }}
+  labels: {{- include "pagerless.labels" (dict "name" "triage") | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: triage-read-only
+  namespace: {{ .Values.sandboxNamespace }}
+  labels: {{- include "pagerless.labels" (dict "name" "triage") | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: triage
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: triage-read-only
+{{- end }}

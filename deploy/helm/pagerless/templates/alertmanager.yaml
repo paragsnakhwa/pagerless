@@ -1,0 +1,61 @@
+{{- if .Values.alertmanager.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager-config
+  labels: {{- include "pagerless.labels" (dict "name" "alertmanager") | nindent 4 }}
+data:
+  alertmanager.yml: |
+    route:
+      receiver: pagerless
+      group_by: ["alertname", "service"]
+      group_wait: 5s
+      group_interval: 30s
+      repeat_interval: 1h
+    receivers:
+      - name: pagerless
+        webhook_configs:
+          - url: http://triage:8080/alerts
+            send_resolved: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alertmanager
+  labels: {{- include "pagerless.labels" (dict "name" "alertmanager") | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "pagerless.selector" (dict "name" "alertmanager") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "pagerless.labels" (dict "name" "alertmanager") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: alertmanager
+          image: {{ .Values.alertmanager.image }}
+          args:
+            - --config.file=/etc/alertmanager/alertmanager.yml
+            - --storage.path=/alertmanager
+          ports: [{ name: http, containerPort: 9093 }]
+          volumeMounts:
+            - { name: config, mountPath: /etc/alertmanager, readOnly: true }
+            - { name: data, mountPath: /alertmanager }
+          {{- include "pagerless.httpProbes" (dict "port" 9093 "path" "/-/ready") | nindent 10 }}
+          resources: {{- toYaml .Values.alertmanager.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap: { name: alertmanager-config }
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alertmanager
+  labels: {{- include "pagerless.labels" (dict "name" "alertmanager") | nindent 4 }}
+spec:
+  selector: {{- include "pagerless.selector" (dict "name" "alertmanager") | nindent 4 }}
+  ports: [{ name: http, port: 9093, targetPort: http }]
+{{- end }}

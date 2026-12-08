@@ -1,0 +1,134 @@
+# The Gateway: every model call in the cluster goes through it. Stateless, so the HPA can add
+# replicas; rate-limit buckets live in Redis so they hold across replicas.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-config
+  labels: {{- include "pagerless.labels" (dict "name" "gateway") | nindent 4 }}
+data:
+  gateway.yaml: |
+    backends:
+      {{- if .Values.gemini.enabled }}
+      - name: gemini-flash-lite
+        kind: gemini
+        model_id: gemini-3.1-flash-lite
+        price: { input: 0.25, output: 1.50 }
+        rpm: {{ .Values.gateway.rpm }}
+      - name: gemini-flash
+        kind: gemini
+        model_id: gemini-3.5-flash
+        price: { input: 1.50, output: 9.00 }
+        rpm: {{ .Values.gateway.rpm }}
+      {{- end }}
+      - name: model-stub
+        kind: openai-compat
+        model_id: model-stub
+        base_url: http://model-stub:8000/v1
+        price: { input: 0, output: 0 }
+    routes:
+      {{- if .Values.gemini.enabled }}
+      cheap: [gemini-flash-lite]
+      frontier: [gemini-flash, gemini-flash-lite]
+      copilot-answer: [gemini-flash-lite]
+      judge: [gemini-flash, gemini-flash-lite]
+      triage-planner: [gemini-flash, gemini-flash-lite]
+      {{- else }}
+      cheap: [model-stub]
+      frontier: [model-stub]
+      copilot-answer: [model-stub]
+      judge: [model-stub]
+      triage-planner: [model-stub]
+      {{- end }}
+      loadtest: [model-stub]
+    # Reconnect now and then so new replicas get traffic (kube-proxy balances connections,
+    # not requests). See RecycleConnections in packages/gateway/src/pagerless_gateway/app.py.
+    max_requests_per_connection: {{ .Values.gateway.maxRequestsPerConnection | default "null" }}
+    cache:
+      enabled: false # the semantic cache needs the bge-small embedder (torch); kept out
+    limits:
+      tokens_per_minute: {{ .Values.gateway.limits.tokensPerMinute | int }}
+      burst_tokens: {{ .Values.gateway.limits.burstTokens | int }}
+    {{- if .Values.redis.enabled }}
+    redis_url: redis://redis:6379/0
+    {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  labels: {{- include "pagerless.labels" (dict "name" "gateway") | nindent 4 }}
+spec:
+  {{- if not .Values.gateway.autoscaling.enabled }}
+  replicas: {{ .Values.gateway.replicas }}
+  {{- end }}
+  selector:
+    matchLabels: {{- include "pagerless.selector" (dict "name" "gateway") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "pagerless.labels" (dict "name" "gateway") | nindent 8 }}
+      annotations:
+        checksum/config: {{ .Values.gateway | toJson | sha256sum | trunc 12 }}-{{ .Values.gemini.enabled }}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: gateway
+          image: {{ include "pagerless.image" (dict "name" "gateway" "root" .) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports: [{ name: http, containerPort: 8090 }]
+          env:
+            - name: PAGERLESS_GATEWAY_CONFIG
+              value: /etc/pagerless/gateway.yaml
+            {{- if .Values.gemini.enabled }}
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.gemini.secretName }}, key: GEMINI_API_KEY }
+            {{- end }}
+            {{- include "pagerless.otelEnv" . | nindent 12 }}
+          # When the HPA removes a replica, keep serving for a few seconds so kube-proxy stops
+          # sending it new requests before uvicorn shuts down. Without it, scale-in dropped
+          # requests in flight (45 errors in one 10 s window of the first test run).
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 }
+          volumeMounts:
+            - { name: config, mountPath: /etc/pagerless, readOnly: true }
+          {{- include "pagerless.httpProbes" (dict "port" 8090) | nindent 10 }}
+          resources: {{- toYaml .Values.gateway.resources | nindent 12 }}
+          {{- include "pagerless.containerSecurity" . | nindent 10 }}
+      volumes:
+        - name: config
+          configMap: { name: gateway-config }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  labels: {{- include "pagerless.labels" (dict "name" "gateway") | nindent 4 }}
+spec:
+  selector: {{- include "pagerless.selector" (dict "name" "gateway") | nindent 4 }}
+  ports: [{ name: http, port: 8090, targetPort: http }]
+{{- if .Values.gateway.autoscaling.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: gateway
+  labels: {{- include "pagerless.labels" (dict "name" "gateway") | nindent 4 }}
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: gateway }
+  minReplicas: {{ .Values.gateway.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.gateway.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.gateway.autoscaling.targetCPUUtilizationPercentage }}
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies: [{ type: Pods, value: 2, periodSeconds: 15 }]
+    scaleDown:
+      stabilizationWindowSeconds: {{ .Values.gateway.autoscaling.scaleDownStabilizationSeconds }}
+{{- end }}

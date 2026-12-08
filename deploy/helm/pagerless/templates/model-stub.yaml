@@ -1,0 +1,36 @@
+{{- if .Values.modelStub.enabled }}
+# Fake OpenAI-compatible model for the load test (the Gateway's `loadtest` route).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-stub
+  labels: {{- include "pagerless.labels" (dict "name" "model-stub") | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "pagerless.selector" (dict "name" "model-stub") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "pagerless.labels" (dict "name" "model-stub") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: model-stub
+          image: {{ include "pagerless.image" (dict "name" "gateway" "root" .) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python", "-m", "pagerless_gateway.stub_server", "--port", "8000",
+                    "--latency", {{ .Values.modelStub.latencySeconds | quote }}]
+          ports: [{ name: http, containerPort: 8000 }]
+          {{- include "pagerless.httpProbes" (dict "port" 8000) | nindent 10 }}
+          resources: {{- toYaml .Values.modelStub.resources | nindent 12 }}
+          {{- include "pagerless.containerSecurity" . | nindent 10 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: model-stub
+  labels: {{- include "pagerless.labels" (dict "name" "model-stub") | nindent 4 }}
+spec:
+  selector: {{- include "pagerless.selector" (dict "name" "model-stub") | nindent 4 }}
+  ports: [{ name: http, port: 8000, targetPort: http }]
+{{- end }}

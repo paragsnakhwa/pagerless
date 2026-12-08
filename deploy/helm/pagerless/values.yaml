@@ -1,0 +1,106 @@
+# Pagerless on kind. Sized for an 8 GB Mac: about 1 GiB of memory requested in total,
+# and the cluster never runs a model (Gemini is called over the API; Sift and vLLM stay out).
+#
+#   helm upgrade --install pagerless deploy/helm/pagerless -n pagerless --create-namespace
+#
+# deploy/k8s/up.sh does everything (cluster, images, metrics-server, secret, this chart).
+
+image:
+  tag: dev # built locally and loaded with `kind load docker-image` (no registry)
+  pullPolicy: IfNotPresent
+
+# The workload Triage investigates lives in its own namespace. Triage's service account may
+# only read pods, pod logs and events there (templates/triage-rbac.yaml).
+sandboxNamespace: pagerless-sandbox
+
+# Gemini key, from a Secret you create (up.sh does it from $GEMINI_API_KEY):
+#   kubectl -n pagerless create secret generic gemini --from-literal=GEMINI_API_KEY=...
+# With gemini.enabled=false every route goes to the model stub: the cluster still runs and the
+# load test works, but answers are fake and the Triage agent is off.
+gemini:
+  enabled: true
+  secretName: gemini
+
+gateway:
+  replicas: 1 # used when autoscaling is off
+  resources:
+    requests: { cpu: 250m, memory: 96Mi }
+    limits: { cpu: 500m, memory: 192Mi }
+  autoscaling:
+    enabled: true
+    minReplicas: 1
+    maxReplicas: 4
+    targetCPUUtilizationPercentage: 60 # of the CPU request (250m), so ~150m per pod
+    scaleDownStabilizationSeconds: 60 # Kubernetes' default is 300; shorter so a demo ends
+  maxRequestsPerConnection: 20 # 0 = keep connections open (then new replicas sit idle)
+  limits:
+    tokensPerMinute: 3000000 # per client id; shared by all replicas through Redis
+    burstTokens: 500000
+  rpm: 120 # Gemini requests per minute per model and per replica
+
+modelStub:
+  # A fake OpenAI-compatible model (pagerless_gateway.stub_server) behind the `loadtest`
+  # route, so a load test measures the Gateway, not a provider quota.
+  enabled: true
+  latencySeconds: 0.3
+  resources:
+    requests: { cpu: 100m, memory: 64Mi }
+    limits: { cpu: 1000m, memory: 128Mi }
+
+redis:
+  enabled: true # the Gateway's rate limits, shared by every replica
+  resources:
+    requests: { cpu: 25m, memory: 32Mi }
+    limits: { cpu: 200m, memory: 64Mi }
+
+copilot:
+  enabled: true # keyword search only (no torch); the answer model goes through the Gateway
+  resources:
+    requests: { cpu: 50m, memory: 160Mi }
+    limits: { cpu: 500m, memory: 320Mi }
+
+triage:
+  enabled: true
+  agent: true # run the agent on each alert (needs gemini.enabled)
+  groupAlerts: true # one agent run per group of related alerts (ADR 0011)
+  groupWaitSeconds: 30
+  resources:
+    requests: { cpu: 100m, memory: 192Mi }
+    limits: { cpu: 1000m, memory: 384Mi }
+
+checkout:
+  enabled: true # the fake checkout service, in the sandbox namespace
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 500m, memory: 128Mi }
+
+prometheus:
+  enabled: true
+  image: prom/prometheus:v3.16.0
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+
+alertmanager:
+  enabled: true
+  image: prom/alertmanager:v0.28.0
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { cpu: 100m, memory: 64Mi }
+
+otelCollector:
+  enabled: true
+  image: otel/opentelemetry-collector-contrib:0.166.0
+  # Where traces go. Empty: the collector only counts them (debug exporter). Set to
+  # http://phoenix:6006 with phoenix.enabled, or to a Phoenix outside the cluster.
+  tracesEndpoint: ""
+  resources:
+    requests: { cpu: 25m, memory: 64Mi }
+    limits: { cpu: 500m, memory: 128Mi }
+
+phoenix:
+  enabled: false # 768 MiB; the Docker Compose Phoenix is the usual viewer
+  image: arizephoenix/phoenix:version-22.1.0
+  resources:
+    requests: { cpu: 100m, memory: 384Mi }
+    limits: { cpu: 1000m, memory: 768Mi }

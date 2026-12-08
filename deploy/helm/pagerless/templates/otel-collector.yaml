@@ -1,0 +1,85 @@
+{{- if .Values.otelCollector.enabled }}
+# One OTLP endpoint for every service in the cluster, as in Docker Compose
+# (deploy/otel/collector.yaml): traces to Phoenix (or counted only), metrics to Prometheus.
+{{- $traces := .Values.otelCollector.tracesEndpoint | default (ternary "http://phoenix:6006" "" .Values.phoenix.enabled) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-collector-config
+  labels: {{- include "pagerless.labels" (dict "name" "otel-collector") | nindent 4 }}
+data:
+  config.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          http: { endpoint: 0.0.0.0:4318 }
+    processors:
+      memory_limiter: { check_interval: 1s, limit_mib: 100 }
+      batch: {}
+      resource/drop-instance:
+        attributes: [{ key: service.instance.id, action: delete }]
+      deltatocumulative: {}
+    exporters:
+      {{- if $traces }}
+      otlphttp/traces: { endpoint: {{ $traces }} }
+      {{- else }}
+      debug: { verbosity: basic }
+      {{- end }}
+      prometheus: { endpoint: 0.0.0.0:8889 }
+    extensions:
+      health_check: { endpoint: 0.0.0.0:13133 }
+    service:
+      extensions: [health_check]
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, batch]
+          exporters: [{{ ternary "otlphttp/traces" "debug" (ne $traces "") }}]
+        metrics:
+          receivers: [otlp]
+          processors: [memory_limiter, resource/drop-instance, deltatocumulative]
+          exporters: [prometheus]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel-collector
+  labels: {{- include "pagerless.labels" (dict "name" "otel-collector") | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "pagerless.selector" (dict "name" "otel-collector") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "pagerless.labels" (dict "name" "otel-collector") | nindent 8 }}
+      annotations:
+        checksum/config: {{ $traces | sha256sum | trunc 12 }}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: otel-collector
+          image: {{ .Values.otelCollector.image }}
+          args: ["--config=/etc/otelcol/config.yaml"]
+          ports:
+            - { name: otlp-http, containerPort: 4318 }
+            - { name: metrics, containerPort: 8889 }
+            - { name: health, containerPort: 13133 }
+          volumeMounts:
+            - { name: config, mountPath: /etc/otelcol, readOnly: true }
+          {{- include "pagerless.httpProbes" (dict "port" 13133 "path" "/") | nindent 10 }}
+          resources: {{- toYaml .Values.otelCollector.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap: { name: otel-collector-config }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-collector
+  labels: {{- include "pagerless.labels" (dict "name" "otel-collector") | nindent 4 }}
+spec:
+  selector: {{- include "pagerless.selector" (dict "name" "otel-collector") | nindent 4 }}
+  ports:
+    - { name: otlp-http, port: 4318, targetPort: otlp-http }
+    - { name: metrics, port: 8889, targetPort: metrics }
+{{- end }}

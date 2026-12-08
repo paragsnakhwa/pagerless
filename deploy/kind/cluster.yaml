@@ -1,0 +1,7 @@
+# One-node kind cluster for Pagerless. About 0.6 GB for Kubernetes itself on an 8 GB Mac;
+# stop other Docker services (the Compose demo, a local LLM) while it runs.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: pagerless
+nodes:
+  - role: control-plane

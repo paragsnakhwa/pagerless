@@ -1,0 +1,57 @@
+{{- if .Values.triage.enabled }}
+# Alerts webhook (POST /alerts) and the Triage agent. Its tools read the cluster through the
+# Kubernetes API with the `triage` service account (read-only, see triage-rbac.yaml).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: triage
+  labels: {{- include "pagerless.labels" (dict "name" "triage") | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: triage
+  labels: {{- include "pagerless.labels" (dict "name" "triage") | nindent 4 }}
+spec:
+  replicas: 1 # incidents and pending approvals are kept in memory
+  selector:
+    matchLabels: {{- include "pagerless.selector" (dict "name" "triage") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "pagerless.labels" (dict "name" "triage") | nindent 8 }}
+    spec:
+      serviceAccountName: triage
+      containers:
+        - name: triage
+          image: {{ include "pagerless.image" (dict "name" "triage" "root" .) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports: [{ name: http, containerPort: 8080 }]
+          env:
+            - name: PAGERLESS_KUBE_NAMESPACE # pods, logs and events from the Kubernetes API
+              value: {{ .Values.sandboxNamespace }}
+            - name: PROMETHEUS_URL
+              value: http://prometheus:9090
+            - name: CHECKOUT_URL # metrics labels and deploy history still come from the demo
+              value: http://checkout.{{ .Values.sandboxNamespace }}.svc:8000
+            - name: PAGERLESS_GATEWAY_URL
+              value: http://gateway:8090
+            - name: PAGERLESS_TRIAGE_AGENT
+              value: {{ ternary "1" "" (and .Values.triage.agent .Values.gemini.enabled) | quote }}
+            - name: PAGERLESS_GROUP # alert grouping before the paid agent call (ADR 0011)
+              value: {{ ternary "1" "" .Values.triage.groupAlerts | quote }}
+            - name: PAGERLESS_GROUP_WAIT_S
+              value: {{ .Values.triage.groupWaitSeconds | quote }}
+            {{- include "pagerless.otelEnv" . | nindent 12 }}
+          {{- include "pagerless.httpProbes" (dict "port" 8080) | nindent 10 }}
+          resources: {{- toYaml .Values.triage.resources | nindent 12 }}
+          {{- include "pagerless.containerSecurity" . | nindent 10 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: triage
+  labels: {{- include "pagerless.labels" (dict "name" "triage") | nindent 4 }}
+spec:
+  selector: {{- include "pagerless.selector" (dict "name" "triage") | nindent 4 }}
+  ports: [{ name: http, port: 8080, targetPort: http }]
+{{- end }}

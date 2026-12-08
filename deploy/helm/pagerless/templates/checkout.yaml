@@ -1,0 +1,46 @@
+{{- if .Values.checkout.enabled }}
+# The fake checkout service Triage investigates (packages/demo), in the sandbox namespace.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout
+  namespace: {{ .Values.sandboxNamespace }}
+  labels: {{- include "pagerless.labels" (dict "name" "checkout") | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "pagerless.selector" (dict "name" "checkout") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "pagerless.labels" (dict "name" "checkout") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: checkout
+          image: {{ include "pagerless.image" (dict "name" "demo" "root" .) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports: [{ name: http, containerPort: 8000 }]
+          # /healthz fails while the DB pool is exhausted. That makes the pod not Ready (a signal
+          # Triage reads), but liveness only checks the process: a liveness probe on a
+          # dependency turns a database problem into a restart loop (and hides the fault).
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: 8000 }
+            periodSeconds: 10
+          resources: {{- toYaml .Values.checkout.resources | nindent 12 }}
+          {{- include "pagerless.containerSecurity" . | nindent 10 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout
+  namespace: {{ .Values.sandboxNamespace }}
+  labels: {{- include "pagerless.labels" (dict "name" "checkout") | nindent 4 }}
+spec:
+  # Keep a not-Ready pod behind the Service so Prometheus can still scrape it mid-incident.
+  publishNotReadyAddresses: true
+  selector: {{- include "pagerless.selector" (dict "name" "checkout") | nindent 4 }}
+  ports: [{ name: http, port: 8000, targetPort: http }]
+{{- end }}
