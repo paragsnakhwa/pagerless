@@ -1,7 +1,8 @@
 """Typed results of a Triage investigation.
 
-Proposals are data: nothing in this package can execute one. A human approves or rejects
-each one, and approved actions are only simulated.
+Proposals are data: the agent can't execute one. A human approves or rejects each one.
+Approved actions are simulated, or, with an action queue configured, handed to the durable
+executor (``execution/``), which runs them with idempotency keys and undo steps.
 """
 
 from __future__ import annotations
@@ -56,7 +57,9 @@ class Decision(_Frozen):
     proposal: ActionProposal
     approved: bool
     simulated: str | None = None
-    """What the simulator recorded for an approved action. Nothing is executed for real."""
+    """What was recorded for an approved action when there is no action queue."""
+    run_id: str | None = None
+    """The durable run executing an approved action (``GET /actions/{run_id}``)."""
 
 
 class Usage(_Frozen):

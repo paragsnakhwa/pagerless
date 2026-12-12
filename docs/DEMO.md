@@ -135,7 +135,7 @@ Start the stack (using separate terminals for host processes):
    ```bash
    uv run pagerless-demo inject pool     # alternatives: latency, bad-config
    ```
-   Watch Prometheus (<http://localhost:9090/alerts>) transition from pending to firing (~35–45 s), then open Triage (<http://localhost:8080>) to inspect the agent's diagnosis, tool evidence, and proposed action. Approving records a simulated action without mutating infrastructure.
+   Watch Prometheus (<http://localhost:9090/alerts>) transition from pending to firing (~35–45 s), then open Triage (<http://localhost:8080>) to inspect the agent's diagnosis, tool evidence, and proposed action. Approving records a simulated action without mutating infrastructure, unless the durable executor is running (`postgres` + `triage-worker` with `PAGERLESS_ACTIONS_DSN`; see [ADR 0014](adr/0014-durable-action-execution.md)), in which case the checkout service is changed for real and each run's status appears on the page.
 3. **Inspect traces and metrics:**
    - Open Phoenix (<http://localhost:6006>, project `pagerless`) to trace the alert from webhook → agent steps → MCP tools → Gateway → model call.
    - Open Grafana (<http://localhost:3000>) for latency, cache hit rate, and cost panels.

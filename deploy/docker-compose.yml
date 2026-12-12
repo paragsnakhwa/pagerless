@@ -4,6 +4,10 @@
 #   docker compose -f deploy/docker-compose.yml up -d --build checkout prometheus alertmanager triage
 #   uv run pagerless-demo inject pool        # an alert reaches http://localhost:8080/incidents in ~1 min
 #
+# Approved actions run for real (durable executor, ADR 0014; about 60 MB more):
+#   PAGERLESS_ACTIONS_DSN=postgresql://pagerless:pagerless@postgres:5432/pagerless \
+#   docker compose -f deploy/docker-compose.yml up -d --build checkout prometheus alertmanager postgres triage triage-worker
+#
 # Tracing (see the root README, "Follow one request end to end"):
 #   Traces only (about 0.5 GB):  docker compose -f deploy/docker-compose.yml up -d phoenix otel-collector
 #   + Grafana (about 0.85 GB):    docker compose -f deploy/docker-compose.yml up -d phoenix otel-collector prometheus grafana
@@ -61,11 +65,42 @@ services:
       PROMETHEUS_URL: http://prometheus:9090
       CHECKOUT_URL: http://checkout:8000
       OTEL_EXPORTER_OTLP_ENDPOINT: ${TRIAGE_OTLP_ENDPOINT:-}
+      # Set to the postgres service's DSN to queue approved actions for triage-worker.
+      PAGERLESS_ACTIONS_DSN: ${PAGERLESS_ACTIONS_DSN:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
       - "8080:8080"
     mem_limit: 384m # about 200 MiB in use with the agent and the BM25 index
+
+  postgres:
+    # Durable state for approved actions: runs, steps, leases, event log (ADR 0014).
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pagerless
+      POSTGRES_PASSWORD: pagerless # local demo only
+      POSTGRES_DB: pagerless
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "pagerless"]
+      interval: 2s
+      retries: 15
+    mem_limit: 128m
+
+  triage-worker:
+    # Executes approved actions against the checkout /admin API: idempotency keys, retries,
+    # undo steps. Kill it mid-action (docker kill) and restart it: the run resumes.
+    image: pagerless-triage:dev
+    command: ["pagerless-triage", "worker", "--service", "checkout=http://checkout:8000"]
+    environment:
+      PAGERLESS_ACTIONS_DSN: postgresql://pagerless:pagerless@postgres:5432/pagerless
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+    mem_limit: 128m
 
   otel-collector:
     # One OTLP endpoint for every service: traces go to Phoenix (or Jaeger), metrics to Prometheus.
@@ -130,3 +165,4 @@ services:
 volumes:
   phoenix-data:
   prometheus-data:
+  postgres-data:

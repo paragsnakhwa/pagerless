@@ -3,7 +3,8 @@
 It uses the webhook's existing JSON API: ``POST /alerts`` to send a sample alert,
 ``GET /incidents`` (polled) to show progress, ``POST /incidents/{id}/decisions`` for the
 approve / reject buttons. Alert and log text is untrusted, so the page only ever sets
-``textContent``, never HTML.
+``textContent``, never HTML. With the durable executor on, ``GET /actions`` (polled) shows each
+approved action's run status.
 """
 
 PAGE = """<!doctype html>
@@ -32,7 +33,7 @@ PAGE = """<!doctype html>
   .empty { color:var(--mute); text-align:center; padding:30px 0; }
 </style></head><body><main>
 <h1>Pagerless Triage</h1>
-<p class="sub">An alert comes in, the agent investigates with read-only tools, and a human approves or rejects what it proposes. Approved actions are only simulated.</p>
+<p class="sub">An alert comes in, the agent investigates with read-only tools, and a human approves or rejects what it proposes. Approved actions are simulated, or run with retries and undo steps when the durable executor is on.</p>
 <div class="bar"><span class="mono">Send a sample alert:</span><span id="samples"></span></div>
 <div id="list"></div>
 <script>
@@ -61,6 +62,19 @@ async function decide(id, answers) {
 const pending = {};  // incident id -> answers chosen so far (kept across polls)
 const open = {};     // incident id -> is the evidence list expanded
 function propText(p) { return p.kind.replaceAll("_", " ") + " " + p.target; }
+let runs = {};       // durable run id -> run (from GET /actions)
+function decisionText(x) {
+  if (!x.approved) return "Rejected: " + propText(x.proposal);
+  if (!x.run_id) return x.simulated || "approved: " + propText(x.proposal);
+  const run = runs[x.run_id];
+  if (!run) return propText(x.proposal) + ": queued (" + x.run_id + ")";
+  const done = run.steps.filter((s) => s.status === "done").length;
+  let t = propText(x.proposal) + ": " + run.status + " (" + done + "/" + run.steps.length + " steps";
+  if (run.claims > 1) t += ", recovered by another worker";
+  t += ")";
+  if (run.error) t += " - " + run.error;
+  return t;
+}
 function render(rec) {
   const card = el("div", "card"), head = el("div", "head");
   head.append(el("span", "name", rec.alertname || "alert"), el("span", "badge " + rec.triage, rec.triage.replaceAll("_", " ")));
@@ -88,7 +102,7 @@ function render(rec) {
     });
     const go = el("button", "", "Submit decisions");
     go.disabled = ans.some((a) => a === null); go.onclick = () => { decide(rec.id, ans); delete pending[rec.id]; };
-    card.append(go, el("span", "meta", "  Unanswered proposals block submit. Nothing runs against real systems."));
+    card.append(go, el("span", "meta", "  Unanswered proposals block submit."));
   }
   const r = rec.result;
   if (r) {
@@ -96,7 +110,7 @@ function render(rec) {
     card.append(el("h3", "", "Diagnosis (confidence " + Math.round(d.confidence * 100) + "%)"), el("div", "", d.root_cause));
     if (d.evidence.length) { const ul = el("ul"); for (const e of d.evidence) ul.append(el("li", "", e)); card.append(el("h3", "", "Evidence"), ul); }
     if (d.citations.length) card.append(el("div", "mono", "cites " + d.citations.map((c) => c.section ? "[" + c.doc_id + "#" + c.section + "]" : "[" + c.doc_id + "]").join(" ")));
-    if (r.decisions.length) { const ul = el("ul"); for (const x of r.decisions) ul.append(el("li", "", x.approved ? (x.simulated || "approved: " + propText(x.proposal)) : "Rejected: " + propText(x.proposal))); card.append(el("h3", "", "What happened"), ul); }
+    if (r.decisions.length) { const ul = el("ul"); for (const x of r.decisions) ul.append(el("li", "", decisionText(x))); card.append(el("h3", "", "What happened"), ul); }
     for (const x of r.dropped) card.append(el("div", "meta", "Blocked by guard: " + propText(x.proposal) + " (" + x.reason + ")"));
     if (r.injection_flags.length) card.append(el("div", "meta", "Instruction-like text found in logs and ignored: " + r.injection_flags.length));
     const u = r.usage;
@@ -108,6 +122,7 @@ let last = [];
 function update() { $("list").replaceChildren(...(last.length ? last.map(render) : [el("div", "empty", "No incidents yet. Send a sample alert above, or inject a fault into the demo service.")])); }
 async function refresh() {
   try { last = (await (await fetch("/incidents")).json()).reverse(); } catch (e) { return; }
+  try { const a = await fetch("/actions"); if (a.ok) runs = Object.fromEntries((await a.json()).map((r) => [r.id, r])); } catch (e) {}
   update();
 }
 refresh(); setInterval(() => { if (!document.querySelector(".prop")) refresh(); }, 2000);
