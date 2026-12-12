@@ -38,6 +38,17 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("serve", help="run the checkout service")
     p.add_argument("--host", default="0.0.0.0")
     p.add_argument("--port", type=int, default=8000)
+    p.add_argument("--traffic-rps", type=float, default=5.0, help="self-generated checkouts/s")
+    p.add_argument(
+        "--admin-delay-ms",
+        type=int,
+        default=0,
+        help="time each /admin mutation takes before it applies (the chaos test widens it)",
+    )
+    p.add_argument(
+        "--admin-fail-rate", type=float, default=0.0, help="share of mutations answering 503"
+    )
+    p.add_argument("--admin-fail-mode", choices=["before", "after"], default="after")
 
     p = sub.add_parser("inject", help="turn on a fault")
     p.add_argument("fault", choices=FAULTS)
@@ -58,7 +69,15 @@ def main(argv: list[str] | None = None) -> int:
         from pagerless_demo.app import Settings, create_app
 
         uvicorn.run(
-            create_app(Settings(stdout_logs=True)),
+            create_app(
+                Settings(
+                    stdout_logs=True,
+                    traffic_rps=args.traffic_rps,
+                    admin_delay_s=args.admin_delay_ms / 1000,
+                    admin_fail_rate=args.admin_fail_rate,
+                    admin_fail_mode=args.admin_fail_mode,
+                )
+            ),
             host=args.host,
             port=args.port,
             log_level="warning",
