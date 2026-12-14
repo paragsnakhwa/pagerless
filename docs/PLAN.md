@@ -10,7 +10,7 @@ The design centers on three engineering principles:
 
 1. **Every component is measured against a simpler baseline** (BM25 vs. hybrid + rerank, rules/regex vs. LoRA vs. frontier model, cache on vs. off, single-pod vs. HPA), and retrieval regressions fail CI.
 2. **Services are wired like a cohesive platform:** all model calls pass through the Gateway (`ModelClient`), all spans land in one OpenTelemetry trace, and Bench scores every subsystem.
-3. **Safety and cost are enforced in code:** read-only tool allowlists, mandatory human approval for simulated actions, per-request token/cost budgets, and grounded citations or explicit abstention.
+3. **Safety and cost are enforced in code:** read-only tool allowlists, mandatory human approval before any action (simulated, or run by a crash-safe executor), per-request token/cost budgets, and grounded citations or explicit abstention.
 
 ## Architecture and data flow
 
@@ -52,7 +52,7 @@ flowchart TB
 1. An alert arrives (Alertmanager JSON or raw logs). Sift optionally extracts a typed `Incident` (`service`, `severity`, `symptom`, `error_signature`, `suspected_component`) and powers alert grouping (`PAGERLESS_GROUP=1`). If Sift is off or unavailable, Triage falls back cleanly to alert labels and the raw alert payload.
 2. Triage investigates with read-only MCP tools (metrics, logs, recent deploys, pod status, and Kubernetes events in cluster mode). `search_runbooks` queries Copilot's retrieval index.
 3. Copilot returns a grounded answer citing `[doc-id#section]`, or explicitly abstains (`"not in the docs"`).
-4. Triage proposes a diagnosis and typed `ActionProposal`s. Proposals require human approval and are only simulated—never executed against live infrastructure.
+4. Triage proposes a diagnosis and typed `ActionProposal`s. Proposals require human approval. Approved actions are simulated by default, or executed by the durable executor (Postgres-backed sagas with idempotency keys and undo steps, [ADR 0014](adr/0014-durable-action-execution.md)) against the demo service's admin API.
 
 **Shared planes:**
 - **Gateway:** OpenAI-compatible `/v1/chat/completions` proxy with logical model routes (`sift`, `triage-planner`, `copilot-answer`, `judge`, `auto`), fallback chains, circuit breakers, Redis semantic cache, and atomic Lua token-bucket rate limits.
@@ -133,7 +133,7 @@ pagerless/
 | MCP server | Official Python MCP SDK exposing 5 read-only tools (`query_metrics`, `search_logs`, `list_recent_deploys`, `get_pod_status`, `search_runbooks`) + `get_events` on the Kubernetes backend ([ADR 0005](adr/0005-triage-tools-and-live-demo.md)) | Standard tool boundary usable from both the agent and external MCP clients |
 | Backends | Deterministic scenario simulator (15 scenarios + 10 injection cases), live Prometheus/demo backend, and read-only Kubernetes API backend (`pagerless-sandbox` Role) | Repeatable automated scoring plus realistic in-cluster diagnostics |
 | Agent loop | LangGraph state machine (`plan → act → review → approve`) with step/tool/token budgets and `interrupt()` checkpointing ([ADR 0008](adr/0008-triage-agent-loop.md)) | Native pause/resume for asynchronous human approval while keeping state transitions explicit |
-| Safety | Code-enforced read-only allowlist, fixed metric vocabulary, nonce-wrapped `<untrusted-data>` blocks, structured-target grounding checks, and simulated-only execution | Defense in depth that does not rely on prompt compliance alone |
+| Safety | Code-enforced read-only allowlist, fixed metric vocabulary, nonce-wrapped `<untrusted-data>` blocks, structured-target grounding checks, and human-approved execution only (simulated by default; durable executor with idempotency keys when enabled) | Defense in depth that does not rely on prompt compliance alone |
 | Alert grouping | Groups cascading alerts by `service + suspected_component` within a 5-minute window, skips `info` noise, and drops re-sends ([ADR 0011](adr/0011-alert-grouping.md)) | Cuts paid agent spend by 85% during alert storms while preserving outage coverage |
 
 ### 4. Sift — LoRA fine-tune for alert/log → Incident JSON
@@ -180,3 +180,4 @@ Deployed via a single Helm chart (`deploy/helm/pagerless`) onto a local `kind` c
 | [0011](adr/0011-alert-grouping.md) | Sift-backed alert grouping before paid Triage runs |
 | [0012](adr/0012-kubernetes-layer.md) | Kubernetes layer (`kind`, Helm, HPA, read-only RBAC) |
 | [0013](adr/0013-tracing-and-dashboards.md) | OpenTelemetry tracing, Phoenix/Jaeger, and Grafana dashboards |
+| [0014](adr/0014-durable-action-execution.md) | Durable execution of approved actions (Postgres sagas, not Temporal) |

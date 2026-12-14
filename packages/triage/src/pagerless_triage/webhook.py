@@ -10,6 +10,10 @@ it. Incidents are kept in memory and listed at ``GET /incidents``; ``GET /`` is 
 (ui.py). With ``record_dir`` set, every payload is also saved as JSON, so a live alert can be
 replayed later or turned into a Bench scenario.
 
+With an ``actions`` store (``--actions-dsn``), approved proposals are queued as durable runs
+(``execution/``) instead of simulated; ``GET /actions`` and ``GET /actions/{run_id}`` show
+them. Workers (``pagerless-triage worker``) execute them; this process only reads.
+
 With a ``grouper`` (``--group``), alerts are grouped after Sift and before the agent
 (grouping.py): an alert that joins an open group, re-sends one, or is ``info`` noise gets no
 run of its own; a new group waits ``group_wait_s`` for its siblings, then gets one run with
@@ -33,12 +37,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from pagerless_core import Incident, ModelClient, Severity
 from pagerless_core.tracing import SpanKind, span
 from pagerless_triage.agent_types import ActionProposal, TriageResult
+from pagerless_triage.execution.store import RunView
 from pagerless_triage.grouping import AlertGrouper, group_incident
 from pagerless_triage.intake import Intake, to_incident
 from pagerless_triage.ui import PAGE
 
 if TYPE_CHECKING:
     from pagerless_triage.agent import Investigation, LangGraphTriageAgent
+    from pagerless_triage.execution.store import ActionStore
 
 log = logging.getLogger("pagerless_triage.webhook")
 
@@ -124,6 +130,7 @@ def create_app(
     sift: ModelClient | None = None,
     grouper: AlertGrouper | None = None,
     group_wait_s: float = 30.0,
+    actions: ActionStore | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Pagerless alerts webhook")
     records: deque[IncidentRecord] = deque(maxlen=max_records)
@@ -166,7 +173,7 @@ def create_app(
         assert agent is not None
         from pagerless_triage.agent import Pending
 
-        inv = agent.investigation(incident)
+        inv = agent.investigation(incident, incident_id=rec.id)
         investigations[rec.id] = inv
         try:
             out = await inv.start()
@@ -224,7 +231,8 @@ def create_app(
 
     @app.post("/incidents/{rec_id}/decisions")
     async def decide(rec_id: str, decisions: Decisions) -> IncidentRecord:
-        """A human's answers to the pending proposals. Approved actions are only simulated."""
+        """A human's answers to the pending proposals. Approved actions are simulated, or
+        queued for the durable executor when the agent has an action queue."""
         rec = find(rec_id)
         if rec.triage != "awaiting_approval":
             raise HTTPException(409, f"incident {rec_id!r} is not awaiting approval")
@@ -245,6 +253,21 @@ def create_app(
     @app.get("/", response_class=HTMLResponse)
     async def page() -> str:
         return PAGE
+
+    @app.get("/actions")
+    async def list_actions(incident: str | None = None) -> list[RunView]:
+        if actions is None:
+            raise HTTPException(404, "durable actions are off (start with --actions-dsn)")
+        return await actions.list_runs(incident_id=incident)
+
+    @app.get("/actions/{run_id}")
+    async def get_action(run_id: str) -> dict[str, object]:
+        if actions is None:
+            raise HTTPException(404, "durable actions are off (start with --actions-dsn)")
+        run = await actions.get(run_id)
+        if run is None:
+            raise HTTPException(404, f"no action run {run_id!r}")
+        return {"run": run.model_dump(mode="json"), "events": await actions.events(run_id)}
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:

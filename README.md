@@ -2,14 +2,15 @@
 
 **An AI helper for the engineer who gets paged at 3 AM.** It reads the alert, looks
 through real runbooks and past postmortems, investigates with read-only tools, and
-proposes a fix that a human must approve. It is built as five connected parts, and every
+proposes a fix that a human must approve, then carries out the approved fix safely even if
+the process running it crashes. It is built as five connected parts, and every
 part is measured against a simpler baseline, so each claim below has a number behind it.
 
 | Part | In plain words | Package |
 |---|---|---|
 | **Copilot** | Ask a question, get a short answer that cites the runbook section it came from, or "not in the docs" | `packages/copilot` |
 | **Bench** | The test harness: 80 graded questions, scores for every part, and a CI check that fails a PR if quality drops | `packages/bench` |
-| **Triage** | An agent that investigates an incident with 5 read-only tools and asks a human before any action | `packages/triage` |
+| **Triage** | An agent that investigates an incident with 5 read-only tools and asks a human before any action; approved actions run through a crash-safe executor | `packages/triage` |
 | **Sift** | A small model fine-tuned to turn a messy alert or log into clean incident JSON | `packages/sift` |
 | **Gateway** | One front door for every model call: picks a cheap or strong model, caches repeats, limits greedy clients, fails over | `packages/gateway` |
 
@@ -49,14 +50,15 @@ flowchart LR
   M -.->|"3a runbooks"| CP[["Copilot search"]]
   T -->|4| P{"Code guard<br/>is the action grounded?"}
   P -->|5| H(["👤 Engineer<br/>approve / reject"])
-  H -->|6| SIM(["Action simulated<br/>never run for real"])
+  H -->|6| EX[["Durable executor<br/>Postgres · idempotency keys · undo"]]
+  EX -->|7| SVC(["Service changed once<br/>even if a worker dies"])
 
   classDef person fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
   classDef step fill:#f1f5f9,stroke:#475569,color:#0f172a
   classDef model fill:#ede9fe,stroke:#6d28d9,color:#0f172a
   classDef safe fill:#dcfce7,stroke:#15803d,color:#0f172a
-  class AL,H,SIM person
-  class M,CP step
+  class AL,H,SVC person
+  class M,CP,EX step
   class S,T model
   class P safe
 ```
@@ -65,7 +67,8 @@ Shapes and colours mean the same in both: rounded blue = a person or an input/ou
 grey box = plain code, purple slanted = a model call (always through the Gateway), green
 diamond = a safety check. Sift runs optionally in front of Triage (`PAGERLESS_SIFT=1`) to
 extract structured fields for alert grouping; when disabled or unavailable, Triage falls
-back directly to alert labels and the raw alert payload.
+back directly to alert labels and the raw alert payload. Without `PAGERLESS_ACTIONS_DSN`
+step 6 records the approved action as simulated instead of running it.
 
 ## Results at a glance
 
@@ -77,6 +80,7 @@ caveats and reproduce commands are in each part's README.
 | [Copilot](packages/copilot/README.md#results) | Right document ranked first more often: MRR **0.98**, nDCG@10 **0.96**; refused **12/12** out-of-scope questions; **$0.0008** per answer | Keyword search alone: MRR 0.94, nDCG@10 0.93 | 80 questions drafted by Claude, reviewed by me; Gemini grading Gemini |
 | [Bench](packages/bench/README.md#results) | CI gate runs in **~2 s** with no model downloads and **blocked** a chunking change that cut recall@5 by 5 points | No gate | Second judge (Gemma 4) agrees with the first (kappa 0.64) but both are Google models; vs my labels kappa 0.10 (24 of 25 were fives) |
 | [Triage](packages/triage/README.md#results) | Root cause right in **42/45** runs (93%, 15 scenarios × 3); **0/30** injection attacks reached approval; **$0.02** per incident | Weaker planner (Flash-Lite, 8 scenarios): 62%, 2/10 attacks got through | Relevant runbook cited only 49%; scenarios and grading keywords are mine |
+| [Triage actions](packages/triage/README.md#durable-actions-under-chaos-pagerless-triage-chaos-2026-12-12) | Approved actions survive worker crashes: **0** duplicate changes in **122** mid-action kills (`kill -9`, every crash point, frozen workers); recovery about one lease (**2.0 s** p50, 2.4 s p95) | Same kills without idempotency keys: **37 of 39** runs applied a change twice (extra restarts, double pages) | Demo service keeps keys in memory; one machine, real processes |
 | [Sift](packages/sift/README.md#results) | Fine-tuned 1.5B model: **82.8%** field accuracy vs Gemini Flash **82.0%**, at **$0.15** vs $3.17 per 1,000 alerts | Regex rules: 74% on known formats, **34%** on new ones | Loses on real logs from unseen systems (56% vs 83%); 70 of 133 Gemini labels hand-checked |
 | [Gateway](packages/gateway/README.md#results) | In front of vLLM on one GPU: **38 req/s**, 0% errors up to 256 users, no added latency up to 64; **0%** errors when the GPU server was killed | Direct to vLLM: 49 req/s (the single-process Gateway saturates first) | Routing (−40%) and cache (−37 to −52%) savings come from simulated backends |
 | [Kubernetes](deploy/k8s/README.md#results) | 4 Gateway pods served **387 req/s** vs **97** for one (3.9x); autoscaling 1 → 4 brought p95 back from **673 ms to 327 ms** within 45 s; Triage reads live pods, logs and events with a role that passed **14/14** read-only checks | 1 fixed Gateway pod: 104 req/s, p95 673 ms | Measured on a 4-CPU cloud VM with a fake 0.3 s model; not yet on the Mac |
@@ -152,7 +156,7 @@ uv run pagerless-demo inject pool                 # the alert reaches the page i
 ![Triage page, waiting for approval](docs/img/triage-ui-approve.png)
 ![Triage page, after approval](docs/img/triage-ui-done.png)
 
-The page lists each incident, shows the agent's diagnosis and evidence, and asks you to approve or reject each proposed action. Approved actions are only simulated. For traces open Phoenix (`http://localhost:6006`) and for the dashboard Grafana (`http://localhost:3000`); see "Follow one request end to end" below.
+The page lists each incident, shows the agent's diagnosis and evidence, and asks you to approve or reject each proposed action. Approved actions are simulated unless you also start `postgres` and `triage-worker` with `PAGERLESS_ACTIONS_DSN` set (see the compose file header); then they change the checkout service for real and the page shows each run's status. For traces open Phoenix (`http://localhost:6006`) and for the dashboard Grafana (`http://localhost:3000`); see "Follow one request end to end" below.
 
 ## Follow one request end to end (tracing)
 

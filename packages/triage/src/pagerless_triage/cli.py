@@ -6,6 +6,10 @@ pagerless-triage mcp --live                                  # stdio, Docker Com
 pagerless-triage webhook --port 8080                         # POST /alerts
 pagerless-triage investigate --scenario checkout-pool-exhaustion   # agent + approval prompt
 pagerless-triage investigate --live --alert deploy/demo/alerts/checkout-pool-exhausted.json
+pagerless-triage webhook --agent --actions-dsn postgresql://...  # approved actions run for real
+pagerless-triage worker --dsn postgresql://... --service checkout=http://localhost:8000
+pagerless-triage actions list --dsn postgresql://...            # or: actions show <run id>
+pagerless-triage chaos --trials 100 --out packages/triage/results/chaos.json
 """
 
 from __future__ import annotations
@@ -117,6 +121,53 @@ def main(argv: list[str] | None = None) -> int:
         "--checkout-url", default=os.environ.get("CHECKOUT_URL", "http://localhost:8000")
     )
 
+    w.add_argument(
+        "--actions-dsn",
+        default=os.environ.get("PAGERLESS_ACTIONS_DSN"),
+        help="Postgres DSN: queue approved actions as durable runs for workers instead of "
+        "simulating them. Default from PAGERLESS_ACTIONS_DSN",
+    )
+
+    k = sub.add_parser("worker", help="execute approved actions from Postgres (durable sagas)")
+    k.add_argument("--dsn", default=os.environ.get("PAGERLESS_ACTIONS_DSN"), required=False)
+    k.add_argument("--schema", default="pagerless_actions")
+    k.add_argument(
+        "--service",
+        action="append",
+        default=[],
+        metavar="NAME=URL",
+        help="a service's admin API base URL (repeatable); default checkout=$CHECKOUT_URL",
+    )
+    k.add_argument("--lease-s", type=float, default=5.0, help="lease length; renewed every 1/3")
+    k.add_argument("--poll-s", type=float, default=0.5, help="idle wait between claims")
+    k.add_argument(
+        "--no-idempotency-keys",
+        action="store_true",
+        help="send mutations without keys (unsafe; the chaos test's baseline)",
+    )
+    k.add_argument(
+        "--crash-at",
+        help="testing: exit like kill -9 at POINT[:STEP], POINT one of "
+        "before_call, after_call, after_record, before_undo, after_undo",
+    )
+
+    a = sub.add_parser("actions", help="list or show durable action runs")
+    a.add_argument("what", choices=["list", "show"])
+    a.add_argument("run_id", nargs="?")
+    a.add_argument("--dsn", default=os.environ.get("PAGERLESS_ACTIONS_DSN"))
+    a.add_argument("--schema", default="pagerless_actions")
+
+    c = sub.add_parser("chaos", help="kill workers mid-action; count duplicate side effects")
+    c.add_argument("--trials", type=int, default=100, help="random kill -9 trials (keys on)")
+    c.add_argument("--control-trials", type=int, default=50, help="same, keys off")
+    c.add_argument("--zombie-trials", type=int, default=20, help="kill -STOP / -CONT trials")
+    c.add_argument("--lease-s", type=float, default=2.0)
+    c.add_argument("--admin-delay-ms", type=int, default=250)
+    c.add_argument("--dsn", help="existing Postgres; default a throwaway local cluster")
+    c.add_argument("--out", type=Path, help="write the results JSON here")
+    c.add_argument("--logs", type=Path, default=Path("runs/chaos-logs"))
+    c.add_argument("--seed", type=int, default=7)
+
     args = parser.parse_args(argv)
     if args.cmd == "scenarios":
         from pagerless_triage.backends.simulator import list_scenarios
@@ -138,6 +189,24 @@ def main(argv: list[str] | None = None) -> int:
             server.run("streamable-http", port=args.port)
     elif args.cmd == "investigate":
         return _investigate(args)
+    elif args.cmd == "worker":
+        return _worker(args)
+    elif args.cmd == "actions":
+        return _actions(args)
+    elif args.cmd == "chaos":
+        from pagerless_triage.execution import chaos
+
+        return chaos.main(
+            trials=args.trials,
+            control_trials=args.control_trials,
+            zombie_trials=args.zombie_trials,
+            lease_s=args.lease_s,
+            admin_delay_ms=args.admin_delay_ms,
+            dsn=args.dsn,
+            out=args.out,
+            seed=args.seed,
+            logs=args.logs,
+        )
     else:
         import logging
 
@@ -168,15 +237,115 @@ def main(argv: list[str] | None = None) -> int:
             from pagerless_triage.grouping import AlertGrouper
 
             grouper = AlertGrouper(attach_vague=True)
-        app = create_app(
-            record_dir=args.record_dir,
-            agent=agent,
-            sift=sift,
-            grouper=grouper,
-            group_wait_s=args.group_wait,
-        )
-        uvicorn.run(app, host=args.host, port=args.port)
+
+        async def serve() -> None:
+            # The action store's connection belongs to this event loop, so open it here.
+            store = None
+            if args.actions_dsn:
+                from pagerless_triage.execution import ActionQueue
+                from pagerless_triage.execution.store import ActionStore
+
+                store = await ActionStore.connect(args.actions_dsn)
+                await store.migrate()
+                if agent is not None:
+                    agent.use_actions(ActionQueue(store))
+            app = create_app(
+                record_dir=args.record_dir,
+                agent=agent,
+                sift=sift,
+                grouper=grouper,
+                group_wait_s=args.group_wait,
+                actions=store,
+            )
+            await uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.port)).serve()
+
+        import asyncio
+
+        asyncio.run(serve())
     return 0
+
+
+def _services(specs: Sequence[str]) -> dict[str, str]:
+    out = {}
+    for spec in specs or [f"checkout={os.environ.get('CHECKOUT_URL', 'http://localhost:8000')}"]:
+        name, sep, url = spec.partition("=")
+        if not sep or not name or not url:
+            raise SystemExit(f"--service wants NAME=URL, got {spec!r}")
+        out[name] = url
+    return out
+
+
+def _worker(args: argparse.Namespace) -> int:
+    import asyncio
+    import logging
+    import signal
+
+    from pagerless_triage.execution.ops import Target
+    from pagerless_triage.execution.store import ActionStore
+    from pagerless_triage.execution.worker import Worker, crash_hook_from_spec
+
+    if not args.dsn:
+        raise SystemExit("worker needs --dsn or PAGERLESS_ACTIONS_DSN")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+
+    async def run() -> None:
+        store = await ActionStore.connect(args.dsn, args.schema)
+        await store.migrate()
+        target = Target(_services(args.service), send_keys=not args.no_idempotency_keys)
+        crash = crash_hook_from_spec(args.crash_at) if args.crash_at else None
+        worker = Worker(store, target, lease_s=args.lease_s, crash=crash)
+        stop = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            loop.add_signal_handler(sig, stop.set)
+        try:
+            await worker.run_forever(stop, poll_s=args.poll_s)
+        finally:
+            await target.aclose()
+            await store.close()
+            logging.getLogger("pagerless_triage.worker").info("stopped: %s", worker.stats)
+
+    asyncio.run(run())
+    return 0
+
+
+def _actions(args: argparse.Namespace) -> int:
+    import asyncio
+    import json
+
+    from pagerless_triage.execution.store import ActionStore
+
+    if not args.dsn:
+        raise SystemExit("actions needs --dsn or PAGERLESS_ACTIONS_DSN")
+
+    async def run() -> int:
+        store = await ActionStore.connect(args.dsn, args.schema)
+        try:
+            if args.what == "list":
+                for r in await store.list_runs():
+                    done = sum(s.status == "done" for s in r.steps)
+                    print(
+                        f"{r.id}  {r.status:12} {r.plan.action.value:22} {r.plan.target:28} "
+                        f"steps {done}/{len(r.steps)}  claims {r.claims}"
+                    )
+                return 0
+            run = await store.get(args.run_id or "")
+            if run is None:
+                print(f"no run {args.run_id!r}", file=sys.stderr)
+                return 1
+            print(json.dumps(run.model_dump(mode="json"), indent=2))
+            for e in await store.events(run.id):
+                print(
+                    e["ts"].isoformat(timespec="milliseconds"),
+                    e["worker"],
+                    e["event"],
+                    json.dumps(e["detail"]),
+                )
+            return 0
+        finally:
+            await store.close()
+
+    return asyncio.run(run())
 
 
 def _agent(args: argparse.Namespace, backend: Backend) -> LangGraphTriageAgent:

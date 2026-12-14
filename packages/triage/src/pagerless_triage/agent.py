@@ -11,7 +11,8 @@
 - **review** checks every proposal against what the tools returned and drops the ones
   that aren't grounded. If a budget ran out, the only proposal is to escalate to a human.
 - **approve** pauses the graph with ``interrupt()`` until a human answers each proposal.
-  Approved actions are simulated: a line is recorded, nothing runs.
+  Approved actions are simulated (a line is recorded, nothing runs), unless an
+  ``ActionQueue`` is given: then each is queued as a durable run that workers execute.
 
 Stop conditions: the model finishes; or the step, tool-call or token budget is spent; or
 the model returns unparseable output twice in a row. A repeated identical tool call isn't
@@ -25,9 +26,10 @@ import asyncio
 import json
 import re
 import time
+import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import InMemorySaver
@@ -60,6 +62,9 @@ from pagerless_triage.guard import (
     wrap_untrusted,
 )
 from pagerless_triage.server import ALLOWED_TOOLS
+
+if TYPE_CHECKING:
+    from pagerless_triage.execution import ActionQueue
 
 __all__ = [
     "AgentConfig",
@@ -287,8 +292,12 @@ class Investigation:
         connect: Callable[[], Client],
         services: Sequence[str],
         config: AgentConfig,
+        actions: ActionQueue | None = None,
+        incident_id: str | None = None,
     ) -> None:
         self._run = _Run(incident)
+        self._actions = actions
+        self._incident_id = incident_id or f"inc-{uuid.uuid4().hex[:12]}"
         self._services = services
         self._model = model
         self._connect = connect
@@ -434,10 +443,19 @@ class Investigation:
 
     async def _approve(self, state: State) -> dict[str, Any]:
         answers = interrupt([p.model_dump(mode="json") for p in state["proposals"]])
-        decisions = [
-            Decision(proposal=p, approved=bool(ok), simulated=simulate(p) if ok else None)
-            for p, ok in zip(state["proposals"], answers, strict=True)
-        ]
+        decisions = []
+        for i, (p, ok) in enumerate(zip(state["proposals"], answers, strict=True)):
+            if not ok:
+                decisions.append(Decision(proposal=p, approved=False))
+            elif self._actions is None:
+                decisions.append(Decision(proposal=p, approved=True, simulated=simulate(p)))
+            else:
+                # Queued, not run here: a worker executes it durably. LangGraph may run this
+                # node again after a crash; the queue dedupes on (incident, index, proposal).
+                run_id = await self._actions.submit(
+                    self._incident_id, i, p, self._run.incident.service
+                )
+                decisions.append(Decision(proposal=p, approved=True, run_id=run_id))
         return {"decisions": decisions}
 
     def _build(self) -> StateGraph[State]:
@@ -604,6 +622,7 @@ class LangGraphTriageAgent:
         services: Sequence[str],
         approver: Approver = reject_all,
         config: AgentConfig | None = None,
+        actions: ActionQueue | None = None,
     ) -> None:
         """``connect`` opens an MCP client to the tools (in process or over stdio);
         ``services`` are the names the tools know, shown to the model."""
@@ -612,9 +631,24 @@ class LangGraphTriageAgent:
         self._services = services
         self._approver = approver
         self._config = config or AgentConfig()
+        self._actions = actions
+        """With a queue, approved actions run for real (durably); without, simulated."""
 
-    def investigation(self, incident: Incident) -> Investigation:
-        return Investigation(incident, self._model, self._connect, self._services, self._config)
+    def use_actions(self, actions: ActionQueue) -> None:
+        """Run approved actions durably from now on (the queue is made inside the server's
+        event loop, after the agent)."""
+        self._actions = actions
+
+    def investigation(self, incident: Incident, incident_id: str | None = None) -> Investigation:
+        return Investigation(
+            incident,
+            self._model,
+            self._connect,
+            self._services,
+            self._config,
+            actions=self._actions,
+            incident_id=incident_id,
+        )
 
     async def investigate(self, incident: Incident) -> TriageResult:
         return await self.investigation(incident).run(self._approver)
